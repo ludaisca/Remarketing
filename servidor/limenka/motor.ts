@@ -1,5 +1,4 @@
-import postgres from "postgres";
-import type { Bd } from "../bd.js";
+import { type Bd, conCandado } from "../bd.js";
 import type { Cifrado } from "../cifrado.js";
 import { ahoraEnMexico, sumarDias } from "../tiempo.js";
 import { ClienteLimenka, LimenkaNoDisponible, TokenRechazado } from "./cliente.js";
@@ -84,15 +83,7 @@ export class Motor {
       select id, desde::text, hasta::text, marca from descargas where estado in ('pendiente', 'en_curso')`;
     if (!d) return;
 
-    // Durante un despliegue conviven el contenedor viejo y el nuevo. El candado
-    // vive en una conexión propia y se suelta solo si el proceso muere.
-    const guardia = postgres(this.#o.bdUrl, { max: 1, max_lifetime: null, onnotice: () => {} });
-    try {
-      const [c] = await guardia<{ libre: boolean }[]>`select pg_try_advisory_lock(${CANDADO_MOTOR}) as libre`;
-      if (c?.libre) await this.#correr(d);
-    } finally {
-      await guardia.end({ timeout: 5 });
-    }
+    await conCandado(this.#o.bdUrl, CANDADO_MOTOR, () => this.#correr(d));
   }
 
   async programarAutomatica(instante: Date = new Date()): Promise<void> {

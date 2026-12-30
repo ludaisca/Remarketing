@@ -3,6 +3,7 @@ import { api, ErrorApi, SESION_TERMINADA } from "./api";
 import { Datos } from "./Datos";
 import { Descargas } from "./Descargas";
 import { ir, useRuta } from "./ruta";
+import { Seleccion } from "./Seleccion";
 
 export function App() {
   const [sesion, setSesion] = useState<"revisando" | "activa" | "cerrada">("revisando");
@@ -18,14 +19,15 @@ export function App() {
   if (sesion === "revisando") return null;
   if (sesion === "cerrada") return <Entrar alEntrar={() => setSesion("activa")} />;
 
-  const enDatos = camino.startsWith("/datos");
+  const seccion = camino.startsWith("/datos") ? "datos" : camino.startsWith("/seleccion") ? "seleccion" : "descarga";
   return (
     <>
       <header className="barra">
         <span className="marca">Remarketing</span>
         <nav aria-label="Secciones">
-          <Enlace a="/" actual={!enDatos}>Descarga</Enlace>
-          <Enlace a="/datos/contactos" actual={enDatos}>Datos</Enlace>
+          <Enlace a="/" actual={seccion === "descarga"}>Descarga</Enlace>
+          <Enlace a="/datos/contactos" actual={seccion === "datos"}>Datos</Enlace>
+          <Enlace a="/seleccion" actual={seccion === "seleccion"}>Selección</Enlace>
         </nav>
         <button
           className="boton callado"
@@ -34,7 +36,7 @@ export function App() {
           Salir
         </button>
       </header>
-      <main>{enDatos ? <Datos /> : <Descargas />}</main>
+      <main>{seccion === "datos" ? <Datos /> : seccion === "seleccion" ? <Seleccion /> : <Descargas />}</main>
     </>
   );
 }

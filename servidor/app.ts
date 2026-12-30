@@ -14,9 +14,11 @@ import { leerCuerpo } from "./rutas/comun.js";
 import { rutasConexion } from "./rutas/conexion.js";
 import { rutasDatos } from "./rutas/datos.js";
 import { rutasDescargas } from "./rutas/descargas.js";
+import { rutasSeleccion } from "./rutas/seleccion.js";
+import type { Calculadora } from "./seleccion/calculadora.js";
 import { Sesiones } from "./sesion.js";
 
-export function crearApp(o: { bd: Bd; cifrado: Cifrado; motor: Motor; config: Config; carpetaWeb: string | null }): Hono {
+export function crearApp(o: { bd: Bd; cifrado: Cifrado; motor: Motor; calculadora: Calculadora; config: Config; carpetaWeb: string | null }): Hono {
   const { bd, config } = o;
   const sesiones = new Sesiones(bd, config);
   const app = new Hono();
@@ -76,6 +78,7 @@ export function crearApp(o: { bd: Bd; cifrado: Cifrado; motor: Motor; config: Co
   api.route("/conexion", rutasConexion({ bd, cifrado: o.cifrado, limenkaUrl: config.limenkaUrl }));
   api.route("/descargas", rutasDescargas({ bd, motor: o.motor }));
   api.route("/datos", rutasDatos({ bd }));
+  api.route("/seleccion", rutasSeleccion({ bd, calculadora: o.calculadora }));
   api.all("*", (c) => c.json({ error: "No existe esa ruta." }, 404));
   app.route("/api", api);
 

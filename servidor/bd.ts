@@ -39,3 +39,19 @@ export async function migrar(bd: Bd, carpeta: URL = new URL("./migraciones/", im
   }
   return aplicadas;
 }
+
+/**
+ * Corre `f` solo si nadie más tiene el candado, y dice si lo hizo. Durante un despliegue conviven
+ * el contenedor viejo y el nuevo; el candado vive en una conexión propia y se
+ * suelta solo si el proceso muere.
+ */
+export async function conCandado(url: string, candado: number, f: () => Promise<void>): Promise<boolean> {
+  const guardia = postgres(url, { max: 1, max_lifetime: null, onnotice: () => {} });
+  try {
+    const [c] = await guardia<{ libre: boolean }[]>`select pg_try_advisory_lock(${candado}) as libre`;
+    if (c?.libre) await f();
+    return c?.libre ?? false;
+  } finally {
+    await guardia.end({ timeout: 5 });
+  }
+}

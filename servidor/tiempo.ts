@@ -33,3 +33,9 @@ export function esDia(texto: string): boolean {
   const d = new Date(`${texto}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === texto;
 }
+
+/** El mismo día si es de lunes a viernes; si no, el lunes siguiente. */
+export function diaHabil(dia: string): string {
+  const semana = new Date(`${dia}T00:00:00Z`).getUTCDay();
+  return semana === 6 ? sumarDias(dia, 2) : semana === 0 ? sumarDias(dia, 1) : dia;
+}

@@ -83,3 +83,35 @@ export interface Cobertura {
 }
 
 export const viva = (d: Descarga | undefined): boolean => d?.estado === "pendiente" || d?.estado === "en_curso";
+
+export type Tipo = "lead" | "oportunidad" | "cliente";
+export type Motivo =
+  | "sin_telefono" | "telefono_invalido" | "telefono_sospechoso" | "numero_inexistente" | "no_contactar" | "no_es_del_ramo" | "lead_inactivo" | "pedido_en_curso"
+  | "compra_reciente" | "ya_compro" | "no_interesa" | "actividad_reciente" | "plantilla_reciente" | "registro_reciente" | "fuera_del_plan";
+export interface Razon { motivo: Motivo; detalle: string; nota: string | null; libre: string | null }
+export interface Registro {
+  tipo: Tipo; id: string; fase: string | null; categoria: string | null; familia: string | null; prioridad: 1 | 2 | null; esfera: string | null;
+  ejecutivo: string | null; dia: string | null;
+}
+export interface Decision { tipo: Tipo; registro: Registro; razones: Razon[]; libre: string | null; turno: number | null }
+
+export interface Ajustes {
+  por_dia: number;
+  meses_ya_compro: number | null;
+  meses_no_interesa: number | null;
+  meses_lead_viejo: number | null;
+  enfoque: string[];
+}
+
+export interface EstadoSeleccion {
+  hoy: string;
+  familias: string[];
+  ajustes: Ajustes;
+  calculo: {
+    id: number; dia: string; contactos_desde: string | null; notas_desde: string | null; datos_hasta: string | null; terminado_en: string; ajustes: Ajustes;
+    resumen: { contactos: number; telefonos: number; enFila: number; adelantados: number; motivos: Partial<Record<Motivo, number>>; turnos: Record<string, number> };
+  } | null;
+  ultimoIntento: { id: number; estado: "pendiente" | "en_curso" | "terminado" | "fallido"; avance: number; error: string | null } | null;
+  descargando: boolean;
+  lista: { dia: string; total: number } | null;
+}

@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, ErrorApi } from "./api";
 import { Enlace } from "./App";
 import { Ficha } from "./Ficha";
-import { fecha, fechaHora, frase, numero, telefono, titulo } from "./formato";
+import { fecha, fechaHora, frase, telefono, titulo } from "./formato";
+import { Buscador, Paginas } from "./piezas";
 import { ir, useRuta } from "./ruta";
 
 export interface Producto { sku: string | null; producto: string | null; cantidad: number | null }
@@ -146,7 +147,6 @@ export function Datos() {
   };
 
   const r = datos?.tabla === tabla ? datos.r : undefined;
-  const paginas = r ? Math.max(1, Math.ceil(r.total / r.porPagina)) : 1;
   const conFiltros = [...consulta.keys()].some((k) => !["pagina", "orden", "dir"].includes(k));
   const idContacto = (f: Fila) => (tabla === "contactos" ? f.id : tabla === "ejecutivos" || !f.contacto ? undefined : f.contacto_id);
 
@@ -231,49 +231,8 @@ export function Datos() {
         {!r && cargando && <p className="cargando">Cargando…</p>}
       </div>
 
-      {r && r.total > 0 && (
-        <div className="paginas">
-          <span>{numero(r.total)} {r.total === 1 ? "registro" : "registros"}</span>
-          <div>
-            <button className="boton" disabled={r.pagina <= 1} onClick={() => poner({ pagina: r.pagina - 1 > 1 ? String(r.pagina - 1) : null })}>Anterior</button>
-            <span>Página {numero(r.pagina)} de {numero(paginas)}</span>
-            <button className="boton" disabled={r.pagina >= paginas} onClick={() => poner({ pagina: String(r.pagina + 1) })}>Siguiente</button>
-          </div>
-        </div>
-      )}
+      {r && <Paginas {...r} alCambiar={(p) => poner({ pagina: p > 1 ? String(p) : null })} />}
       {abierto && <Ficha id={abierto} alCerrar={() => setAbierto(undefined)} />}
     </div>
-  );
-}
-
-function Buscador({ valor, pista, alCambiar }: { valor: string; pista: string; alCambiar: (t: string) => void }) {
-  const [texto, setTexto] = useState(valor);
-  const enviado = useRef(valor);
-  const cambiar = useRef(alCambiar);
-  cambiar.current = alCambiar;
-
-  // "Quitar filtros" o el botón Atrás cambian el valor desde afuera.
-  useEffect(() => {
-    if (valor !== enviado.current) {
-      enviado.current = valor;
-      setTexto(valor);
-    }
-  }, [valor]);
-
-  useEffect(() => {
-    const limpio = texto.trim();
-    if (limpio === enviado.current) return;
-    const reloj = setTimeout(() => {
-      enviado.current = limpio;
-      cambiar.current(limpio);
-    }, 350);
-    return () => clearTimeout(reloj);
-  }, [texto]);
-
-  return (
-    <label className="campo buscador">
-      <span>Buscar</span>
-      <input type="search" value={texto} placeholder={pista} maxLength={100} onChange={(e) => setTexto(e.target.value)} />
-    </label>
   );
 }
