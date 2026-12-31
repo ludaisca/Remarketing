@@ -1,6 +1,6 @@
 # Remarketing
 
-App independiente para el remarketing por WhatsApp con los datos comerciales de Limenka. Vive en el repositorio de WAB pero no comparte código, base de datos ni contenedor con él.
+App independiente para el remarketing por WhatsApp con los datos comerciales de Limenka. Es un proyecto aparte de WAB: no comparte con él código, base de datos ni contenedor, y sus contactos no se cruzan con los de WAB. Hasta el 31 de diciembre de 2026 vivió en la carpeta `remarketing/` de ese repositorio.
 
 **Todavía no envía ningún mensaje.**
 
@@ -32,10 +32,9 @@ App independiente para el remarketing por WhatsApp con los datos comerciales de 
 
 ## Desplegar en Coolify
 
-1. Nueva aplicación desde este mismo repositorio, rama `main`, build pack **Docker Compose**, *base directory* `/remarketing`.
+1. Nueva aplicación desde este repositorio, rama `main`, build pack **Docker Compose**, *base directory* `/`.
 2. Variables (ver `.env.example`): `BD_CLAVE`, `CLAVE_CIFRADO`, `ADMIN_USUARIO`, `ADMIN_CLAVE`.
 3. Dominio en el servicio `remarketing`, con el puerto 4000: `https://<subdominio>:4000` (ese puerto es el interno; se entra por HTTPS normal).
-4. *Watch paths*: `remarketing/**` en esta app. En la de WAB, excluir esa carpeta para que no se vuelva a desplegar con cambios que no son suyos.
 
 Después, entra y guarda el token de Limenka en la pantalla. Se cifra con `CLAVE_CIFRADO` y nunca se vuelve a mostrar. Si esa clave cambia, hay que guardar el token otra vez. Cambiar `ADMIN_CLAVE` cierra todas las sesiones.
 
@@ -59,7 +58,7 @@ docker run --rm --network remarketing-pruebas -e BD_PRUEBAS=postgres://postgres:
   -v "$PWD":/app -w /app node:22-slim npm run probar
 ```
 
-Las pruebas usan un Limenka simulado con datos inventados. El repositorio es público: nunca agregues respuestas reales, tokens ni datos de personas.
+Las pruebas usan un Limenka simulado con datos inventados. Nunca agregues respuestas reales, tokens ni datos de personas.
 
 | Carpeta | Contenido |
 |---|---|
