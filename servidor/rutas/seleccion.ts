@@ -7,7 +7,6 @@ import { FAMILIAS } from "../seleccion/categorias.js";
 import { leerExpedientes } from "../seleccion/expedientes.js";
 import { leerNota } from "../seleccion/notas.js";
 import { decidir, MOTIVOS } from "../seleccion/reglas.js";
-import { ahoraEnMexico } from "../tiempo.js";
 import { leerCuerpo, validar } from "./comun.js";
 import { digitosDeTelefono } from "./datos.js";
 
@@ -41,7 +40,7 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
       bd`select l.dia::text, (select count(*)::int from lista_telefonos t where t.dia = l.dia) as total from listas l order by l.dia desc limit 1`,
     ]);
     return c.json({
-      hoy: ahoraEnMexico().dia, familias: FAMILIAS, ajustes, calculo: calculos[0] ?? null, ultimoIntento: vivo[0] ?? null,
+      hoy: calculadora.hoy(), familias: FAMILIAS, ajustes, calculo: calculos[0] ?? null, ultimoIntento: vivo[0] ?? null,
       descargando: descarga.length > 0, lista: lista[0] ?? null,
     });
   });
@@ -123,7 +122,7 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
       telefono: x.problema ? null : k,
       alterno: x.alterno,
       bloqueo: x.bloqueo,
-      decision: decidir(x, ahoraEnMexico().dia, paraReglas(ajustes)),
+      decision: decidir(x, calculadora.hoy(), paraReglas(ajustes)),
       contactos: x.contactos.map((f) => ({ ...f, telefono: telefonoDe.get(f.id)?.telefono ?? null, telefono_alterno: telefonoDe.get(f.id)?.telefono_alterno ?? null })),
       cotizaciones: x.cotizaciones, pedidos: x.pedidos,
       seguimientos: x.seguimientos.slice(0, 100).map((s) => ({ ...s, ...leerNota(s) })),
@@ -146,7 +145,7 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
       await tx`
         update telefonos set turno = null, adelantado = false, motivo = 'no_contactar', libre = null, razones = ${tx.json([razon])} || razones
         where clave = ${t} and motivo is distinct from 'no_contactar'`;
-      await tx`delete from lista_telefonos where telefono = ${t} and dia >= ${ahoraEnMexico().dia}`;
+      await tx`delete from lista_telefonos where telefono = ${t} and dia >= ${calculadora.hoy()}`;
     });
     if (!d.activo) await calculadora.pedir();
     return c.json({ ok: true });
@@ -165,7 +164,7 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
     const id = await ultimo();
     if (id === null) return c.json({ error: "Todavía no hay una lista calculada." }, 409);
     const nueva = await bd.begin(async (tx) => {
-      const [r] = await tx<{ id: number }[]>`insert into revisiones (origen, dia) values (${d.origen}, ${ahoraEnMexico().dia}) returning id`;
+      const [r] = await tx<{ id: number }[]>`insert into revisiones (origen, dia) values (${d.origen}, ${calculadora.hoy()}) returning id`;
       const n = await tx`
         insert into revision_casos (revision_id, posicion, clave, nombre, decision)
         select ${r!.id}::int, row_number() over (), m.clave, m.nombre,

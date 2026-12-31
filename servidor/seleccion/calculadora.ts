@@ -82,7 +82,8 @@ export class Calculadora {
     while (this.#trabajo) await this.#trabajo;
   }
 
-  #hoy(): string {
+  /** El día de hoy según el mismo reloj con el que se calcula. */
+  hoy(): string {
     return ahoraEnMexico(this.#o.ahora?.()).dia;
   }
 
@@ -102,7 +103,7 @@ export class Calculadora {
       insert into calculos (estado)
       select 'pendiente' where exists (select 1 from descargas where estado = 'terminada') and not exists (
         select 1 from calculos where estado in ('pendiente', 'en_curso')
-          or (coalesce(dia, ${this.#hoy()}::date) >= ${this.#hoy()}::date
+          or (coalesce(dia, ${this.hoy()}::date) >= ${this.hoy()}::date
             and coalesce(iniciado_en, creado_en) >= (select max(terminado_en) from descargas where estado = 'terminada')))
       on conflict do nothing`;
     const [hay] = await bd`select 1 from calculos where estado in ('pendiente', 'en_curso')`;
@@ -132,7 +133,7 @@ export class Calculadora {
 
   async #calcular(id: number): Promise<boolean> {
     const { bd } = this.#o;
-    const hoy = this.#hoy();
+    const hoy = this.hoy();
     const ajustes = await leerAjustes(bd);
     const reglas = paraReglas(ajustes);
     const cobertura = await this.#cobertura();
