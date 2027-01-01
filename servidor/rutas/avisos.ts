@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Bd } from "../bd.js";
+import type { Ayudante } from "../chats/ayudante.js";
 import { type Cifrado, firmaValida, iguales } from "../cifrado.js";
 import { recibirAviso } from "../meta/avisos.js";
 import type { Vigilante } from "../meta/vigilante.js";
 
 /** La puerta por la que entra Meta. No usa sesión: la dirección es secreta y cada aviso viene firmado. */
-export function rutasAvisos({ bd, cifrado, vigilante }: { bd: Bd; cifrado: Cifrado; vigilante: Vigilante }): Hono {
+export function rutasAvisos({ bd, cifrado, vigilante, ayudante }: { bd: Bd; cifrado: Cifrado; vigilante: Vigilante; ayudante: Ayudante }): Hono {
   const app = new Hono();
 
   // Meta comprueba la dirección al guardarla en su panel.
@@ -34,6 +35,7 @@ export function rutasAvisos({ bd, cifrado, vigilante }: { bd: Bd; cifrado: Cifra
     const revisar = await recibirAviso(bd, a.id, cuerpo);
     await bd`update meta_apps set ultimo_aviso_en = now() where id = ${a.id}`;
     vigilante.revisar(revisar);
+    ayudante.despertar();
     return c.text("ok");
   });
 

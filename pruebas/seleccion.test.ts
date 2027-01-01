@@ -100,6 +100,8 @@ test("las vistas filtran y buscan", async () => {
   const pedir = async (ruta: string) => (await m.pedir("GET", `/api/seleccion/telefonos/${ruta}`)).json;
   assert.equal((await pedir("lista?porPagina=10&pagina=2")).filas[0].posicion, 11);
   assert.equal((await pedir("fila")).total, 122);
+  const csv = await m.pedir("GET", "/api/seleccion/telefonos/fila?formato=csv");
+  assert.equal(csv.texto.trim().split("\r\n").length, 123, "el CSV lleva los 122, no una página");
   assert.equal((await pedir("fila?turno=4")).filas[0].clave, "3312349876");
   assert.equal((await pedir("fila?familia=Arco en C")).total, 1);
   assert.equal((await pedir("fuera")).total, 3);

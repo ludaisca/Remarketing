@@ -1,5 +1,7 @@
 import { type Bd, conCandado } from "../bd.js";
 import type { Cifrado } from "../cifrado.js";
+import { anunciar } from "../novedades.js";
+import { ahoraEnMexico } from "../tiempo.js";
 import { type ClienteMeta, MetaNoDisponible, MetaRechazo } from "./cliente.js";
 import { abrirApp, revisarNumero } from "./numeros.js";
 import { refrescarPlantillas } from "./plantillas.js";
@@ -7,6 +9,27 @@ import { refrescarPlantillas } from "./plantillas.js";
 const CANDADO = 72_004;
 const CADA_MS = 10 * 60_000;
 const HORAS_ENTRE_REVISIONES = 1;
+
+interface ComoEsta { nombre: string; estado: string | null; calidad: string | null; revisado_en: Date | null }
+const comoEsta = async (bd: Bd, id: string) => (await bd<ComoEsta[]>`select coalesce(alias, nombre, telefono) as nombre, estado, calidad, revisado_en from numeros where id = ${id}`)[0];
+const DICHO: Record<string, string> = {
+  DISCONNECTED: "quedó desconectado en Meta", FLAGGED: "fue señalado por Meta por su calidad", RESTRICTED: "fue restringido por Meta", RATE_LIMITED: "se detuvo por exceso de envíos", BANNED: "fue bloqueado por Meta",
+};
+const PEOR: Record<string, number> = { YELLOW: 1, RED: 2 };
+
+/** Avisa si el número empeoró o se recuperó desde la última vez que se leyó. */
+async function anunciarCambio(bd: Bd, id: string, a: ComoEsta | undefined, d: ComoEsta | undefined): Promise<void> {
+  if (!a?.revisado_en || !d) return;
+  const anuncio = (que: string, tono: "bien" | "ojo" | "mal", titulo: string, texto: string) => anunciar(bd, { clave: `numero:${id}:${que}:${ahoraEnMexico().dia}`, tono, titulo, texto, ruta: "/numeros" });
+  if (a.estado !== d.estado) {
+    const mal = DICHO[d.estado ?? ""];
+    if (mal) await anuncio(d.estado!, "mal", `${d.nombre} ${mal}`, "Revísalo en el Administrador de WhatsApp antes de seguir usándolo.");
+    else if (d.estado === "CONNECTED" && DICHO[a.estado ?? ""]) await anuncio("CONNECTED", "bien", `${d.nombre} volvió a estar conectado`, "Meta ya lo muestra en orden.");
+  }
+  if ((PEOR[d.calidad ?? ""] ?? 0) > (PEOR[a.calidad ?? ""] ?? 0)) {
+    await anuncio(d.calidad!, d.calidad === "RED" ? "mal" : "ojo", `Bajó la calidad de ${d.nombre}`, "La gente está bloqueando o reportando sus mensajes. Conviene bajar el ritmo y cambiar el mensaje.");
+  }
+}
 
 /**
  * Mantiene al día la calidad, el límite y el estado de cada número y de las
@@ -68,7 +91,11 @@ export class Vigilante {
       const numeros = await buscar();
       for (const n of numeros) {
         if (this.#parando) return;
-        await this.#revisar(n.app, n.id, (token) => revisarNumero({ bd, meta: this.#o.meta }, token, n.id));
+        await this.#revisar(n.app, n.id, async (token) => {
+          const antes = await comoEsta(bd, n.id);
+          await revisarNumero({ bd, meta: this.#o.meta }, token, n.id);
+          await anunciarCambio(bd, n.id, antes, await comoEsta(bd, n.id));
+        });
       }
       // Una sola vez por cuenta, aunque tenga varios números.
       for (const n of new Map(numeros.map((x) => [x.waba_id, x])).values()) {
@@ -86,8 +113,10 @@ export class Vigilante {
       await hacer(a.token);
     } catch (error) {
       if (!(error instanceof MetaRechazo) && !(error instanceof MetaNoDisponible)) throw error;
-      if (error instanceof MetaRechazo && error.tokenMalo) await bd`update meta_apps set problema = ${error.message} where id = ${app}`;
-      else await bd`update numeros set problema = ${error.message}, revisado_en = now() where id = ${numero}`;
+      if (error instanceof MetaRechazo && error.tokenMalo) {
+        await bd`update meta_apps set problema = ${error.message} where id = ${app}`;
+        await anunciar(bd, { clave: `app:${app}:token:${ahoraEnMexico().dia}`, tono: "mal", titulo: "Meta rechazó el token", texto: `${error.message} Mientras tanto no se puede contestar ni bajar archivos.`, ruta: "/numeros" });
+      } else await bd`update numeros set problema = ${error.message}, revisado_en = now() where id = ${numero}`;
     }
   }
 }

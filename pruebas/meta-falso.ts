@@ -24,6 +24,8 @@ export class MetaFalso {
     },
   };
   plantillas: Json[] = [];
+  /** Lo que manda la gente: identificador → archivo. */
+  archivos: Record<string, { mime: string; bytes: Buffer }> = {};
   peticiones: Peticion[] = [];
   /** Devuelve un error de Meta para fallar a propósito. */
   falla: (p: Peticion) => { estado: number; codigo: number; mensaje: string } | undefined = () => undefined;
@@ -57,6 +59,9 @@ export class MetaFalso {
         }
         if (acceso !== this.token) return negar(190, "Error validating access token", 401);
         const [id = "", parte] = p.ruta.split("/");
+        const archivo = this.archivos[id === "bajar" ? parte! : id];
+        if (archivo && id === "bajar") return res.writeHead(200, { "content-type": archivo.mime }).end(archivo.bytes);
+        if (archivo) return responder(200, { messaging_product: "whatsapp", id, url: `http://${p.cabeceras.host as string}/bajar/${id}`, mime_type: archivo.mime, file_size: String(archivo.bytes.length), sha256: "x" });
         const cuenta = this.cuentas[id];
         if (cuenta) {
           if (!parte) return responder(200, { id, name: cuenta.nombre });

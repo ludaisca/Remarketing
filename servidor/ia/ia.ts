@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { Bd } from "../bd.js";
 import type { Cifrado } from "../cifrado.js";
+import { anunciar } from "../novedades.js";
 import { ahoraEnMexico, ZONA } from "../tiempo.js";
 import { type ClienteGoogle, FallaDeIA, type Peticion, type Respuesta } from "./google.js";
 
@@ -11,7 +12,10 @@ const TEXTO = { entrada: 1.5, salida: 7.5 };
 // Una imagen de 2K.
 export const COSTO_IMAGEN = 0.0504;
 
-type Trabajo = { uso: "copys" | "revision" | "fondo"; usuario: string };
+export type Uso = "copys" | "revision" | "fondo" | "respuesta" | "calificar" | "transcribir";
+type Trabajo = { uso: Uso; usuario: string };
+/** Quién aparece en el registro de gasto cuando nadie lo pidió. */
+export const SOLA = "Automático";
 
 /** La única puerta a la IA: pone la llave, respeta el tope del mes y anota lo que costó. */
 export class IA {
@@ -46,13 +50,16 @@ export class IA {
     await bd`
       insert into consumos_ia (uso, modelo, entrada, salida, costo_usd, usuario)
       values (${t.uso}, ${p.modelo}, ${r.uso.entrada}, ${r.uso.salida}, ${costo(r).toFixed(5)}, ${t.usuario})`;
+    if (e.gastado + costo(r) >= e.tope) {
+      await anunciar(bd, { clave: `ia:tope:${e.mes}:${e.tope}`, tono: "ojo", titulo: "Se alcanzó el tope de la IA", texto: `Ya se gastaron los ${e.tope} dólares de este mes. Se detiene hasta el siguiente, o hasta que un administrador suba el tope.`, ruta: "/ia" });
+    }
     return r;
   }
 
   /** Pide un resultado con forma fija y lo comprueba. */
-  async pedir<T extends z.ZodType>(t: Trabajo, p: { sistema: string; texto: string; esquema: Record<string, unknown>; forma: T }): Promise<z.output<T>> {
+  async pedir<T extends z.ZodType>(t: Trabajo, p: { sistema: string; texto: string; audio?: { datos: Buffer; mime: string }; pensar?: "low" | "medium"; esquema: Record<string, unknown>; forma: T }): Promise<z.output<T>> {
     const r = await this.#usar(t, {
-      modelo: MODELO_TEXTO, sistema: p.sistema, texto: p.texto, pensar: "medium", maximo: 16_000,
+      modelo: MODELO_TEXTO, sistema: p.sistema, texto: p.texto, pensar: p.pensar ?? "medium", maximo: 16_000, ...(p.audio ? { audio: p.audio } : {}),
       formato: { type: "text", mime_type: "application/json", schema: p.esquema },
     }, (x) => (x.uso.entrada * TEXTO.entrada + x.uso.salida * TEXTO.salida) / 1_000_000);
     let crudo: unknown;

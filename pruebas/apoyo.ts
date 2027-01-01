@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { crearApp } from "../servidor/app.js";
 import { conectar, migrar } from "../servidor/bd.js";
+import { Ayudante } from "../servidor/chats/ayudante.js";
 import { Cifrado } from "../servidor/cifrado.js";
 import type { Config } from "../servidor/config.js";
 import { ClienteGoogle } from "../servidor/ia/google.js";
@@ -43,7 +44,8 @@ export async function montar(datos: Datos, ahora?: () => Date) {
   const meta = new ClienteMeta({ url: metaUrl, espera: 5 });
   const vigilante = new Vigilante({ bd, bdUrl, cifrado, meta });
   const ia = new IA({ bd, cifrado, google: new ClienteGoogle({ url: googleUrl, espera: 5 }) });
-  const app = crearApp({ bd, cifrado, motor, calculadora, meta, vigilante, ia, config, carpetaWeb: null });
+  const ayudante = new Ayudante({ bd, bdUrl, cifrado, meta, ia, calma: 0 });
+  const app = crearApp({ bd, cifrado, motor, calculadora, meta, vigilante, ayudante, ia, config, carpetaWeb: null });
   let galleta = "";
   const pedir = async (metodo: string, ruta: string, cuerpo?: unknown, extra: Record<string, string> = {}) => {
     const r = await app.request(`http://app.prueba${ruta}`, {
@@ -64,11 +66,11 @@ export async function montar(datos: Datos, ahora?: () => Date) {
   const ultima = async () => (await bd`select * from descargas order by id desc limit 1`)[0]!;
   const cuenta = async (tabla: string) => (await bd`select count(*)::int as n, count(*) filter (where ausente)::int as ausentes from ${bd(tabla)}`)[0] as { n: number; ausentes: number };
   const cerrar = async () => {
-    await Promise.all([motor.detener(), calculadora.detener(), vigilante.detener()]);
+    await Promise.all([motor.detener(), calculadora.detener(), vigilante.detener(), ayudante.detener()]);
     await Promise.all([limenka.cerrar(), metaFalso.cerrar(), google.cerrar()]);
     await bd.end({ timeout: 2 });
     await admin.unsafe(`drop database ${nombre} with (force)`);
     await admin.end();
   };
-  return { bd, limenka, meta: metaFalso, google, vigilante, motor, calculadora, nuevoMotor, config, pedir, entrar, conectarToken, ultima, cuenta, cerrar, olvidarSesion: () => { galleta = ""; }, galleta: () => galleta };
+  return { bd, limenka, meta: metaFalso, google, vigilante, ayudante, motor, calculadora, nuevoMotor, config, pedir, entrar, conectarToken, ultima, cuenta, cerrar, olvidarSesion: () => { galleta = ""; }, galleta: () => galleta };
 }

@@ -8,7 +8,7 @@ import { bloquear } from "../seleccion/bloqueos.js";
 import type { Calculadora } from "../seleccion/calculadora.js";
 import { normalizar } from "../seleccion/telefono.js";
 import { esDia } from "../tiempo.js";
-import { escapar, validar } from "./comun.js";
+import { escapar, ULTIMO_CALCULO, validar } from "./comun.js";
 import { digitosDeTelefono } from "./datos.js";
 
 const paginado = {
@@ -16,42 +16,6 @@ const paginado = {
   porPagina: z.coerce.number().int().min(10).max(200).default(50),
   texto: z.string().max(100).optional().transform((v) => v?.trim() || undefined),
 };
-
-export function rutasRespuestas({ bd }: { bd: Bd }): Hono {
-  const app = new Hono();
-
-  // Un renglón por persona y número, con lo último que escribió.
-  app.get("/", async (c) => {
-    const q = validar(z.object({ ...paginado, numero: z.string().max(30).optional(), solo: z.enum(["bajas", ""]).optional() }), c.req.query());
-    const filtros: Fragment[] = [];
-    if (q.numero) filtros.push(bd`m.numero_id = ${q.numero}`);
-    if (q.solo) filtros.push(bd`m.baja`);
-    if (q.texto) {
-      const digitos = digitosDeTelefono(q.texto);
-      filtros.push(digitos ? bd`m.telefono like ${digitos}` : bd`m.texto ilike ${`%${escapar(q.texto)}%`}`);
-    }
-    const donde = filtros.reduce((a, f) => bd`${a} and ${f}`, bd`m.entra`);
-    const conversaciones = bd`select distinct on (m.numero_id, m.telefono) m.* from mensajes m where ${donde} order by m.numero_id, m.telefono, m.fecha desc`;
-    const [filas, n] = await Promise.all([
-      bd`
-        select u.numero_id, u.telefono, u.tipo, u.texto, u.fecha, coalesce(n.alias, n.nombre, n.telefono) as numero, coalesce(t.nombre, u.nombre) as nombre, t.tipo as segmento,
-          exists (select 1 from bloqueos b where b.telefono = u.telefono and b.activo) as baja
-        from (${conversaciones}) u join numeros n on n.id = u.numero_id left join telefonos t on t.clave = u.telefono
-        order by u.fecha desc limit ${q.porPagina} offset ${(q.pagina - 1) * q.porPagina}`,
-      bd<{ n: number }[]>`select count(*)::int as n from (${conversaciones}) u`,
-    ]);
-    return c.json({ total: n[0]!.n, pagina: q.pagina, porPagina: q.porPagina, filas });
-  });
-
-  app.get("/:numero/:telefono", async (c) => {
-    const mensajes = await bd`
-      select id, entra, tipo, texto, baja, prueba, estado, error, fecha from mensajes
-      where numero_id = ${c.req.param("numero")} and telefono = ${c.req.param("telefono")} order by fecha desc, id limit 200`;
-    return c.json({ mensajes: mensajes.reverse() });
-  });
-
-  return app;
-}
 
 const MAX_IMPORTAR = 8 * 1024 * 1024;
 
@@ -66,7 +30,7 @@ export function rutasBajas({ bd, calculadora }: { bd: Bd; calculadora: Calculado
       const digitos = digitosDeTelefono(q.texto);
       filtros.push(digitos ? bd`b.telefono like ${digitos}` : bd`t.nombre ilike ${`%${escapar(q.texto)}%`}`);
     }
-    const desde = bd`from bloqueos b left join telefonos t on t.clave = b.telefono where ${filtros.reduce((a, f) => bd`${a} and ${f}`, bd`b.activo`)}`;
+    const desde = bd`from bloqueos b left join telefonos t on t.clave = b.telefono and t.calculo_id = ${ULTIMO_CALCULO(bd)} where ${filtros.reduce((a, f) => bd`${a} and ${f}`, bd`b.activo`)}`;
     const [filas, n, previos] = await Promise.all([
       bd`select b.telefono, b.origen, b.detalle, b.nota, b.cambiado_en, t.nombre ${desde} order by b.cambiado_en desc, b.telefono limit ${q.porPagina} offset ${(q.pagina - 1) * q.porPagina}`,
       bd<{ n: number }[]>`select count(*)::int as n ${desde}`,

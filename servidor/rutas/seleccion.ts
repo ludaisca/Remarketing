@@ -8,7 +8,8 @@ import { FAMILIAS } from "../seleccion/categorias.js";
 import { leerExpedientes } from "../seleccion/expedientes.js";
 import { leerNota } from "../seleccion/notas.js";
 import { decidir, MOTIVOS } from "../seleccion/reglas.js";
-import { escapar, leerCuerpo, numeroDeRuta, validar } from "./comun.js";
+import type { Entorno } from "../sesion.js";
+import { enviarCsv, escapar, leerCuerpo, numeroDeRuta, validar } from "./comun.js";
 import { digitosDeTelefono } from "./datos.js";
 
 const CASOS = 100;
@@ -24,8 +25,8 @@ const consulta = z.object({
   turno: z.coerce.number().int().min(1).max(8).optional().or(z.literal("").transform(() => undefined)),
 });
 
-export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calculadora }): Hono {
-  const app = new Hono();
+export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calculadora }): Hono<Entorno> {
+  const app = new Hono<Entorno>();
   const ultimo = async () => (await bd<{ id: number }[]>`select id from calculos where estado = 'terminado' order by id desc limit 1`)[0]?.id ?? null;
 
   app.get("/", async (c) => {
@@ -64,6 +65,12 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
     return c.json(await leerAjustes(bd));
   });
 
+  type Renglon = { telefono: string | null; nombre: string | null; tipo: string; registro: Record<string, string | null>; turno: number | null; motivo: string | null };
+  const descargar = (vista: string, filas: AsyncIterable<readonly Renglon[]>) => enviarCsv<Renglon>(`${vista}-${calculadora.hoy()}`, [
+    ["Teléfono", (f) => f.telefono], ["Nombre", (f) => f.nombre], ["Tipo", (f) => f.tipo], ["Equipo", (f) => f.registro.categoria], ["Fase", (f) => f.registro.fase], ["Ejecutivo", (f) => f.registro.ejecutivo],
+    ["Esfera", (f) => f.registro.esfera], ["Registro", (f) => f.registro.dia], ["Turno", (f) => f.turno], ["Motivo", (f) => (f.motivo ? f.motivo.replaceAll("_", " ") : "")],
+  ], filas);
+
   // Las tres vistas: la lista del día, la fila completa y los que quedan fuera.
   app.get("/telefonos/:vista", async (c) => {
     const vista = validar(z.enum(["lista", "fila", "fuera"], "No existe esa vista."), c.req.param("vista"));
@@ -77,12 +84,15 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
       filtros.push(digitos ? bd`t.telefono like ${digitos}` : bd`t.nombre ilike ${`%${escapar(q.texto)}%`}`);
     }
     if (q.turno && vista !== "fuera") filtros.push(bd`t.turno = ${q.turno}`);
+    const csv = c.req.query("formato") === "csv";
+    if (csv && c.get("quien").permiso === "lectura") return c.json({ error: "Tu usuario no tiene permiso para hacer esto." }, 403);
     const unir = (base: Fragment) => filtros.reduce((a, f) => bd`${a} and ${f}`, base);
 
     if (vista === "lista") {
       if (q.familia) filtros.push(bd`t.registro->>'familia' = ${q.familia}`);
       if (q.esfera) filtros.push(bd`t.registro->>'esfera' = ${q.esfera}`);
       const donde = unir(bd`t.dia = (select max(dia) from listas)`);
+      if (csv) return descargar("lista", bd<Renglon[]>`select t.telefono, t.nombre, t.tipo, t.registro, t.turno, null as motivo from lista_telefonos t where ${donde} order by t.posicion`.cursor(1000));
       const [filas, n] = await Promise.all([
         bd`select t.telefono as clave, t.telefono, t.posicion, t.nombre, t.tipo, t.registro, t.turno from lista_telefonos t
           where ${donde} order by t.posicion limit ${q.porPagina} offset ${saltar}`,
@@ -96,6 +106,7 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
     if (q.motivo && vista === "fuera") filtros.push(bd`t.motivo = ${q.motivo}`);
     const donde = unir(bd`t.calculo_id = ${id ?? 0} and ${vista === "fila" ? bd`t.turno is not null` : bd`t.turno is null`}`);
     const orden = vista === "fila" ? bd`t.adelantado desc, t.turno, t.dia desc nulls last, t.clave` : bd`t.dia desc nulls last, t.clave`;
+    if (csv) return descargar(vista, bd<Renglon[]>`select t.telefono, t.nombre, t.tipo, t.registro, t.turno, t.motivo from telefonos t where ${donde} order by ${orden}`.cursor(1000));
     const [filas, n] = await Promise.all([
       bd`select t.clave, t.telefono, t.nombre, t.contactos, t.tipo, t.registro, t.turno, t.motivo, t.razones, t.libre::text from telefonos t
         where ${donde} order by ${orden} limit ${q.porPagina} offset ${saltar}`,

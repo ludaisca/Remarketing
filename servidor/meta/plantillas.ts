@@ -1,5 +1,7 @@
 import type { Bd } from "../bd.js";
 import { PIE, VARIABLE } from "../copys/revisar.js";
+import { anunciar } from "../novedades.js";
+import { ahoraEnMexico } from "../tiempo.js";
 import { type ClienteMeta, leer, MetaNoDisponible } from "./cliente.js";
 import type { App } from "./numeros.js";
 
@@ -54,30 +56,34 @@ export async function crearPlantilla(meta: ClienteMeta, a: App, waba: string, no
   return deMeta(r);
 }
 
+const DICHO: Record<string, ["bien" | "ojo" | "mal", string, string]> = {
+  APPROVED: ["bien", "Meta aprobó una plantilla", "Ya se puede probar."],
+  REJECTED: ["mal", "Meta rechazó una plantilla", "Abre el copy para ver el motivo."],
+  PAUSED: ["ojo", "Meta puso en pausa una plantilla", "La gente la está bloqueando o reportando."],
+  DISABLED: ["mal", "Meta desactivó una plantilla", "Ya no se puede usar: haz una distinta."],
+};
+
 /** Lee de Meta cómo van las plantillas de una cuenta. */
 export async function refrescarPlantillas(bd: Bd, meta: ClienteMeta, token: string, waba: string): Promise<void> {
   const [hay] = await bd`select 1 from plantillas where waba_id = ${waba} and estado <> 'DELETED' limit 1`;
   if (!hay) return;
   const filas = (await meta.lista(`${waba}/message_templates`, { token, consulta: { fields: CAMPOS } })).map(deMeta);
-  await bd`
+  const cambiadas = await bd<{ id: number; nombre: string; antes: string; estado: string; motivo: string | null; copy: number }[]>`
     update plantillas p set estado = coalesce(x.estado, 'DELETED'), categoria = coalesce(x.categoria, p.categoria), motivo = x.motivo, calidad = x.calidad, revisada_en = now()
     from plantillas q left join jsonb_to_recordset(${bd.json(filas as never)}::jsonb) as x(meta_id text, estado text, categoria text, motivo text, calidad text) on x.meta_id = q.meta_id
-    where q.id = p.id and p.waba_id = ${waba}`;
+    where q.id = p.id and p.waba_id = ${waba}
+    returning p.id, p.nombre, q.estado as antes, p.estado, p.motivo, p.copy`;
+  for (const p of cambiadas) {
+    const que = p.antes === p.estado ? undefined : DICHO[p.estado];
+    if (que) await anunciar(bd, { clave: `plantilla:${p.id}:${p.estado}:${ahoraEnMexico().dia}`, tono: que[0], titulo: que[1], texto: `${p.nombre}. ${que[2]}`, ruta: `/copys/${p.copy}` });
+  }
 }
 
 /** Manda la plantilla aprobada a un solo teléfono. */
 export async function enviarPlantilla(
   meta: ClienteMeta, token: string, o: { numero: string; telefono: string; plantilla: string; persona: string; contenido: Contenido; imagen: Archivo | null },
 ): Promise<Json> {
-  let medio: string | null = null;
-  if (o.imagen) {
-    const f = new FormData();
-    f.set("messaging_product", "whatsapp");
-    f.set("type", o.imagen.mime);
-    f.set("file", new Blob([o.imagen.bytes], { type: o.imagen.mime }), o.imagen.mime === "image/png" ? "arte.png" : "arte.jpg");
-    medio = texto((await meta.pedir("POST", `${o.numero}/media`, { token, cuerpo: f })).id);
-    if (!medio) throw new MetaNoDisponible("Meta no aceptó la imagen. Inténtalo en unos minutos.");
-  }
+  const medio = o.imagen ? await meta.subir(token, o.numero, { ...o.imagen, nombre: o.imagen.mime === "image/png" ? "arte.png" : "arte.jpg" }) : null;
   return meta.pedir("POST", `${o.numero}/messages`, {
     token,
     cuerpo: {

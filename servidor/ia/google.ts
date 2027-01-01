@@ -4,9 +4,12 @@
 /** Google contestó que no, o no contestó. El mensaje se le puede mostrar a la persona. */
 export class FallaDeIA extends Error {
   readonly llaveMala: boolean;
-  constructor(mensaje: string, llaveMala = false) {
+  /** Más tarde puede salir bien sin cambiar nada. */
+  readonly pasajera: boolean;
+  constructor(mensaje: string, o: { llaveMala?: boolean; pasajera?: boolean } = {}) {
     super(mensaje);
-    this.llaveMala = llaveMala;
+    this.llaveMala = o.llaveMala ?? false;
+    this.pasajera = o.pasajera ?? false;
   }
 }
 
@@ -17,17 +20,17 @@ const entero = (v: unknown): number => (typeof v === "number" && v > 0 ? Math.ro
 
 export interface Uso { entrada: number; salida: number }
 export type Formato = { type: "text"; mime_type: "application/json"; schema: Json } | { type: "image"; mime_type: "image/jpeg"; aspect_ratio: string; image_size: string };
-export interface Peticion { modelo: string; sistema?: string; texto: string; formato: Formato; pensar?: "low" | "medium"; maximo?: number }
+export interface Peticion { modelo: string; sistema?: string; texto: string; audio?: { datos: Buffer; mime: string }; formato: Formato; pensar?: "low" | "medium"; maximo?: number }
 export interface Respuesta { texto: string | null; imagen: { datos: Buffer; mime: string } | null; uso: Uso }
 
 const explicar = (estado: number, codigo: string, mensaje: string): FallaDeIA => {
-  if (estado === 401 || codigo === "authentication" || /api key/i.test(mensaje)) return new FallaDeIA("Google no reconoce la llave. Revísala en Inteligencia artificial.", true);
-  if (estado === 403) return new FallaDeIA("La llave de Google no tiene permiso para usar este modelo.", true);
-  if (codigo === "quota_exceeded") return new FallaDeIA("Se acabó la cuota de la cuenta de Google. Revisa su facturación.");
-  if (estado === 429) return new FallaDeIA("Google pide esperar: se hicieron demasiadas solicitudes seguidas. Inténtalo en un minuto.");
+  if (estado === 401 || codigo === "authentication" || /api key/i.test(mensaje)) return new FallaDeIA("Google no reconoce la llave. Revísala en Inteligencia artificial.", { llaveMala: true });
+  if (estado === 403) return new FallaDeIA("La llave de Google no tiene permiso para usar este modelo.", { llaveMala: true });
+  if (codigo === "quota_exceeded") return new FallaDeIA("Se acabó la cuota de la cuenta de Google. Revisa su facturación.", { pasajera: true });
+  if (estado === 429) return new FallaDeIA("Google pide esperar: se hicieron demasiadas solicitudes seguidas. Inténtalo en un minuto.", { pasajera: true });
   if (codigo === "safety") return new FallaDeIA("Google no quiso generarlo por sus reglas de seguridad. Cambia la indicación.");
   if (estado === 404) return new FallaDeIA("Google ya no ofrece el modelo que usa la app. Hay que actualizarla.");
-  if (estado >= 500) return new FallaDeIA("Google tiene mucha demanda en este momento. Inténtalo en unos minutos.");
+  if (estado >= 500) return new FallaDeIA("Google tiene mucha demanda en este momento. Inténtalo en unos minutos.", { pasajera: true });
   return new FallaDeIA(`Google rechazó la solicitud: ${mensaje.slice(0, 300) || estado}`);
 };
 
@@ -51,7 +54,7 @@ export class ClienteGoogle {
         });
         leido = await r.json().catch(() => null);
       } catch (error) {
-        throw new FallaDeIA(error instanceof Error && error.name === "TimeoutError" ? "Google tardó demasiado en responder." : "No se pudo conectar con Google.");
+        throw new FallaDeIA(error instanceof Error && error.name === "TimeoutError" ? "Google tardó demasiado en responder." : "No se pudo conectar con Google.", { pasajera: true });
       }
       if (r.ok && leido !== null) return objeto(leido);
       // Un 503 no cobra nada y suele pasar en segundos.
@@ -71,7 +74,9 @@ export class ClienteGoogle {
 
   async generar(llave: string, p: Peticion): Promise<Respuesta> {
     const r = await this.#pedir(llave, "interactions", {
-      model: p.modelo, input: p.texto, store: false, response_format: p.formato,
+      model: p.modelo, store: false,
+      input: p.audio ? [{ type: "text", text: p.texto }, { type: "audio", data: p.audio.datos.toString("base64"), mime_type: p.audio.mime }] : p.texto,
+      response_format: p.formato,
       ...(p.sistema ? { system_instruction: p.sistema } : {}),
       ...(p.pensar || p.maximo ? { generation_config: { ...(p.pensar ? { thinking_level: p.pensar } : {}), ...(p.maximo ? { max_output_tokens: p.maximo } : {}) } } : {}),
     });

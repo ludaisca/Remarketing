@@ -99,6 +99,41 @@ export class ClienteMeta {
     throw new MetaRechazo(explicar(codigo, detalle).slice(0, 500), codigo, typeof e.error_subcode === "number" ? e.error_subcode : 0);
   }
 
+  /** Baja un archivo que mandó una persona. La dirección que da Meta dura cinco minutos y pide el mismo token. */
+  async bajar(token: string, medio: string, maximo: number): Promise<{ mime: string; bytes: Buffer }> {
+    const ficha = await this.pedir("GET", medio, { token });
+    const url = URL.parse(String(ficha.url));
+    // El token solo viaja a servidores de Meta.
+    if (!url || !(url.host === new URL(this.#url).host || (url.protocol === "https:" && /\.(fbsbx|fbcdn|facebook|whatsapp)\.(com|net)$/.test(url.hostname)))) throw new MetaRechazo("Meta dio una dirección que no se reconoce.", 1);
+    if (Number(ficha.file_size) > maximo) throw new MetaRechazo("El archivo es demasiado grande para guardarlo.", 1);
+    try {
+      const r = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(60_000), headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok || !r.body) throw new Error(String(r.status));
+      const partes: Uint8Array[] = [];
+      let largo = 0;
+      for await (const p of r.body) {
+        largo += p.length;
+        if (largo > maximo) throw new MetaRechazo("El archivo es demasiado grande para guardarlo.", 1);
+        partes.push(p);
+      }
+      return { mime: texto(ficha.mime_type) ?? "application/octet-stream", bytes: Buffer.concat(partes) };
+    } catch (error) {
+      if (error instanceof MetaRechazo) throw error;
+      throw new MetaNoDisponible("No se pudo bajar el archivo de Meta.");
+    }
+  }
+
+  /** Sube un archivo para mandarlo y devuelve su identificador. */
+  async subir(token: string, numero: string, a: { mime: string; nombre: string; bytes: Uint8Array<ArrayBuffer> }): Promise<string> {
+    const f = new FormData();
+    f.set("messaging_product", "whatsapp");
+    f.set("type", a.mime);
+    f.set("file", new Blob([a.bytes], { type: a.mime }), a.nombre);
+    const id = texto((await this.pedir("POST", `${numero}/media`, { token, cuerpo: f })).id);
+    if (!id) throw new MetaNoDisponible("Meta no aceptó el archivo. Inténtalo en unos minutos.");
+    return id;
+  }
+
   /** Recorre todas las páginas de una lista. */
   async lista(ruta: string, p: Pedido): Promise<Json[]> {
     const filas: Json[] = [];

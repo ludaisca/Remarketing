@@ -124,7 +124,7 @@ test("quien pide la baja queda bloqueado en todos los números y sale de la list
     assert.equal((await m.bd`select motivo from telefonos where clave = ${t}`)[0]!.motivo, "no_contactar");
   }
   assert.equal((await m.bd`select 1 from lista_telefonos where telefono = ${uno!.clave}`).length, 0);
-  assert.equal((await m.pedir("GET", "/api/respuestas?solo=bajas")).json.total, 2);
+  assert.equal((await m.pedir("GET", "/api/chats?ver=bajas")).json.total, 2);
 
   // Si una persona lo libera, el aviso repetido de Meta no lo vuelve a bloquear.
   await m.pedir("PUT", `/api/seleccion/bloqueo/${uno!.clave}`, { activo: false });
@@ -192,24 +192,16 @@ test("importa bajas y envíos sin pisar lo decidido aquí", async () => {
   await m.calculadora.esperar();
 });
 
-test("las respuestas se ven por persona, con su conversación", async () => {
-  const r = (await m.pedir("GET", "/api/respuestas")).json;
-  assert.equal(r.total, r.filas.length);
-  const f = r.filas.find((x: { telefono: string }) => x.telefono === "5543219876");
-  assert.equal(f.numero, "Recepción");
-  assert.equal((await m.pedir("GET", "/api/respuestas?texto=precio")).json.total, 1);
-  assert.equal((await m.pedir("GET", "/api/respuestas?texto=5543219876")).json.total, 1);
-  const c = (await m.pedir("GET", `/api/respuestas/${NUMERO}/5543219876`)).json.mensajes;
-  assert.deepEqual(c.map((x: { entra: boolean }) => x.entra), [true, true, false]);
-});
-
 test("un cambio de calidad se lee de inmediato y un token revocado avisa", async () => {
   m.meta.cuentas[CUENTA]!.numeros[NUMERO]!.quality_rating = "RED";
   await avisar("phone_number_quality_update", { display_phone_number: "x", event: "FLAGGED" });
   assert.equal((await m.pedir("GET", "/api/numeros")).json.numeros[0].calidad, "RED");
+  const campana = async () => (await m.pedir("GET", "/api/novedades/lista")).json.novedades.map((n: { titulo: string }) => n.titulo);
+  assert.deepEqual(await campana(), ["Bajó la calidad de Recepción"]);
   m.meta.falla = (p) => (p.ruta === NUMERO ? { estado: 401, codigo: 190, mensaje: "revoked" } : undefined);
   await avisar("account_update", { event: "x" });
   assert.match((await m.pedir("GET", "/api/numeros")).json.apps[0].problema, /rechazó el token/);
+  assert.equal((await campana())[0], "Meta rechazó el token");
   m.meta.falla = () => undefined;
   assert.equal((await conectarApp()).json.apps[0].problema, null);
 });

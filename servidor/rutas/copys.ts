@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import type { Fragment } from "postgres";
 import { z } from "zod";
 import type { Bd } from "../bd.js";
+import { guardarSaliente } from "../chats/guardar.js";
 import type { Cifrado } from "../cifrado.js";
 import { type Encargo, redactar, revisarConIA } from "../copys/redactor.js";
-import { ENFOQUES, type Enfoque, type Equipo, type Hallazgo, MAX_BOTON, MAX_CUERPO, PIE, revisar, SEGMENTOS, type Segmento } from "../copys/revisar.js";
+import { ENFOQUES, type Enfoque, type Equipo, type Hallazgo, MAX_BOTON, MAX_CUERPO, PIE, revisar, SEGMENTOS, type Segmento, VARIABLE } from "../copys/revisar.js";
 import { FallaDeIA } from "../ia/google.js";
 import type { IA } from "../ia/ia.js";
 import { leerImagen } from "../imagenes.js";
@@ -16,7 +17,7 @@ import type { Entorno } from "../sesion.js";
 import { ahoraEnMexico } from "../tiempo.js";
 import { escapar, leerCuerpo, numeroDeRuta, validar } from "./comun.js";
 import { columnasDeEquipo, uuid } from "./equipos.js";
-import { fallaDeMeta, guardarPrueba } from "./numeros.js";
+import { fallaDeMeta } from "./numeros.js";
 
 interface Plantilla { id: number; waba_id: string; nombre: string; estado: string; categoria: string | null; motivo: string | null; calidad: string | null; enviada_en: string }
 interface Fila {
@@ -202,10 +203,11 @@ export function rutasPlantillas({ bd, cifrado, meta }: { bd: Bd; cifrado: Cifrad
       select nombre from mensajes where numero_id = ${n.id} and telefono = ${telefono} and entra and fecha > now() - interval '24 hours' order by fecha desc limit 1`;
     if (!quien) return c.json({ error: "Ese teléfono no le ha escrito a este número en las últimas 24 horas. Mándale primero un mensaje desde tu WhatsApp." }, 409);
     const f = (await leerCopys(bd, bd`c.id = ${p.copy}`))[0]!;
+    const persona = quien.nombre?.split(/\s+/)[0] || "Laura";
     const respuesta = await enviarPlantilla(meta, n.acceso.token, {
-      numero: n.id, telefono, plantilla: p.nombre, persona: quien.nombre?.split(/\s+/)[0] || "Laura", contenido: f, imagen: f.imagen ? await leerImagen(bd, f.imagen) : null,
+      numero: n.id, telefono, plantilla: p.nombre, persona, contenido: f, imagen: f.imagen ? await leerImagen(bd, f.imagen) : null,
     });
-    await guardarPrueba(bd, { respuesta, numero: n.id, telefono, tipo: "template", texto: f.cuerpo });
+    await guardarSaliente(bd, { respuesta, numero: n.id, telefono, tipo: "template", texto: f.cuerpo.replaceAll(VARIABLE, persona), autor: c.get("quien").nombre, prueba: true });
     return c.json({ ok: true });
   });
 

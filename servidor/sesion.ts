@@ -19,13 +19,15 @@ export interface Quien { id: number | null; usuario: string; nombre: string; per
 export type Entorno = { Variables: { quien: Quien } };
 
 // Lo que un editor puede cambiar. Todo lo que no esté aquí es del administrador.
-const DE_EDITOR = /^\/api\/(seleccion\/(bloqueo|revisiones)|empresas|equipos|copys|artes|imagenes)(\/|$)/;
+const DE_EDITOR = /^\/api\/(seleccion\/(bloqueo|revisiones)|empresas|equipos|copys|artes|imagenes|chats|etiquetas)(\/|$)/;
+// Lo propio de cada quien: cómo ve la app y qué avisos ya leyó.
+const DE_TODOS = /^\/api\/(preferencias|novedades\/vistas)$/;
 const SOLO_ADMINISTRADOR = /^\/api\/usuarios(\/|$)/;
 
 export function alcanza(permiso: Permiso, metodo: string, ruta: string): boolean {
   if (permiso === "administrador") return true;
   if (SOLO_ADMINISTRADOR.test(ruta)) return false;
-  return metodo === "GET" || metodo === "HEAD" || (permiso === "editor" && DE_EDITOR.test(ruta));
+  return metodo === "GET" || metodo === "HEAD" || DE_TODOS.test(ruta) || (permiso === "editor" && DE_EDITOR.test(ruta));
 }
 
 type Cuenta = Pick<Config, "adminUsuario" | "adminClave" | "cookieSegura">;

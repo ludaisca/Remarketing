@@ -1,5 +1,6 @@
 import { type Bd, conCandado } from "../bd.js";
 import type { Cifrado } from "../cifrado.js";
+import { anunciar } from "../novedades.js";
 import { ahoraEnMexico, sumarDias } from "../tiempo.js";
 import { ClienteLimenka, LimenkaNoDisponible, TokenRechazado } from "./cliente.js";
 import { crearDescarga, DescargaEnCurso } from "./descargas.js";
@@ -122,6 +123,7 @@ export class Motor {
       const mensaje = conocido ? error.message : "Ocurrió un error interno al guardar los datos. Revisa el registro del contenedor.";
       if (error instanceof TokenRechazado) await bd`update conexion set problema = ${mensaje}`;
       await bd`update descargas set estado = 'fallida', error = ${mensaje}, terminado_en = now() where id = ${d.id}`;
+      await anunciar(bd, { clave: `descarga:${d.id}`, tono: "mal", titulo: "La descarga de Limenka falló", texto: mensaje, ruta: "/descargas" });
     }
   }
 
@@ -200,10 +202,9 @@ export class Motor {
       const [r] = await bd<{ fallidas: number }[]>`
         select count(*)::int as fallidas from descarga_ventanas where descarga_id = ${d.id} and estado = 'fallida'`;
       if (r!.fallidas > 0) {
-        await bd`
-          update descargas set estado = 'con_fallas', terminado_en = now(),
-            error = ${`${r!.fallidas === 1 ? "Un periodo no se pudo" : `${r!.fallidas} periodos no se pudieron`} descargar.`}
-          where id = ${d.id}`;
+        const falta = `${r!.fallidas === 1 ? "Un periodo no se pudo" : `${r!.fallidas} periodos no se pudieron`} descargar.`;
+        await bd`update descargas set estado = 'con_fallas', terminado_en = now(), error = ${falta} where id = ${d.id}`;
+        await anunciar(bd, { clave: `descarga:${d.id}`, tono: "ojo", titulo: "La descarga de Limenka quedó incompleta", texto: falta, ruta: "/descargas" });
         return;
       }
       const ausentes = await this.#marcarAusentes(d, esferas);

@@ -35,7 +35,7 @@ test("el administrador crea usuarios y cada uno entra con su permiso", async () 
   assert.equal((await m.entrar("ana", "otra-clave-larga")).estado, 401);
   assert.equal((await m.entrar("nadie", CLAVE)).estado, 401);
   assert.equal((await m.entrar(" ANA ", CLAVE)).estado, 200);
-  assert.deepEqual((await m.pedir("GET", "/api/sesion")).json, { activa: true, nombre: "Ana Prueba", permiso: "editor" });
+  assert.deepEqual((await m.pedir("GET", "/api/sesion")).json, { activa: true, nombre: "Ana Prueba", permiso: "editor", apariencia: null });
   assert.equal((await m.pedir("GET", "/api/usuarios")).estado, 403);
   assert.equal((await m.pedir("PUT", "/api/conexion/automatica", { activa: false, hora: 1, desde: "2026-01-01", diasNotas: 9 })).estado, 403);
   assert.equal((await m.pedir("PUT", "/api/seleccion/bloqueo/5512345678", { activo: true })).estado, 200);

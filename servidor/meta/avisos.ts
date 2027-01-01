@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Bd } from "../bd.js";
+import { anotarEnChat, type Sql, tocarChat } from "../chats/guardar.js";
 import { bloquear, type BloqueoNuevo } from "../seleccion/bloqueos.js";
 import { sinLada } from "../seleccion/telefono.js";
 import { ahoraEnMexico } from "../tiempo.js";
@@ -10,13 +11,15 @@ import { pideBaja, RESPUESTA_BAJA } from "./bajas.js";
 
 const t = z.string().optional();
 const boton = z.object({ title: t, id: t }).optional();
-const conPie = z.object({ caption: t, filename: t }).optional();
+const archivo = z.object({ id: t, caption: t, filename: t, mime_type: t }).optional();
 const mensaje = z.object({
   id: z.string().min(1), from: t, from_user_id: t, timestamp: z.coerce.number(), type: z.string(),
   context: z.object({ id: t }).nullish(),
   text: z.object({ body: t }).optional(), button: z.object({ text: t, payload: t }).optional(),
   interactive: z.object({ button_reply: boton, list_reply: boton }).optional(),
-  image: conPie, video: conPie, document: conPie, reaction: z.object({ emoji: t }).optional(),
+  image: archivo, video: archivo, document: archivo, audio: archivo, sticker: archivo, reaction: z.object({ message_id: t, emoji: t }).optional(),
+  location: z.object({ latitude: z.number(), longitude: z.number(), name: t, address: t }).optional(),
+  contacts: z.array(z.object({ name: z.object({ formatted_name: t }).optional(), phones: z.array(z.object({ phone: t })).optional() })).optional(),
 });
 const estado = z.object({
   id: z.string().min(1), status: z.string(), timestamp: z.coerce.number(), recipient_id: t,
@@ -53,8 +56,10 @@ const telefonoDe = (crudo: string): string => (/^\+?\d+$/.test(crudo) ? sinLada(
 
 const limpio = (x: string | undefined) => x?.replaceAll("\u0000", "").trim().slice(0, 4096) || null;
 function textoDe(m: z.output<typeof mensaje>): string | null {
+  const lugar = m.location && [m.location.name, m.location.address, `${m.location.latitude}, ${m.location.longitude}`].filter(Boolean).join("\n");
+  const contactos = m.contacts?.map((c) => [c.name?.formatted_name, c.phones?.[0]?.phone].filter(Boolean).join(" ")).join("\n");
   return limpio(m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? m.reaction?.emoji
-    ?? m.image?.caption ?? m.video?.caption ?? m.document?.caption ?? m.document?.filename);
+    ?? m.image?.caption ?? m.video?.caption ?? m.document?.caption ?? lugar ?? contactos);
 }
 
 /** Guarda lo que trae el aviso y devuelve las cuentas de WhatsApp que conviene volver a leer. */
@@ -91,11 +96,21 @@ export async function recibirAviso(bd: Bd, app: number, cuerpo: unknown, ahora =
           if (!quien) continue;
           const telefono = telefonoDe(quien);
           const texto = textoDe(m);
+          if (m.reaction) {
+            // Se pinta sobre el mensaje al que reaccionó; sin emoji es que la quitó.
+            const r = await tx`update mensajes set reaccion = ${texto} where id = ${m.reaction.message_id ?? ""} and numero_id = ${numeroId} and telefono = ${telefono}`;
+            if (r.count) await tocarChat(tx, numeroId, telefono);
+            if (r.count || !texto) continue;
+          }
+          const medio = m.image ?? m.video ?? m.document ?? m.audio ?? m.sticker;
+          const fecha = new Date(m.timestamp * 1000);
+          const nombre = nombres.get(quien) ?? null;
           const baja = m.button?.payload === RESPUESTA_BAJA || (["text", "button", "interactive"].includes(m.type) && pideBaja(texto));
           const r = await tx`
-            insert into mensajes (id, numero_id, telefono, nombre, entra, tipo, texto, responde_a, baja, fecha)
-            values (${m.id}, ${numeroId}, ${telefono}, ${nombres.get(quien) ?? null}, true, ${m.type}, ${texto}, ${m.context?.id ?? null}, ${baja}, ${new Date(m.timestamp * 1000)})
+            insert into mensajes (id, numero_id, telefono, nombre, entra, tipo, texto, responde_a, baja, fecha, medio, archivo)
+            values (${m.id}, ${numeroId}, ${telefono}, ${nombre}, true, ${m.type}, ${texto}, ${m.context?.id ?? null}, ${baja}, ${fecha}, ${medio?.id ?? null}, ${limpio(medio?.filename)})
             on conflict (id) do nothing`;
+          if (r.count) await anotarEnChat(tx, { id: m.id, numero: numeroId, telefono, nombre, entra: true, fecha });
           // Un aviso repetido no vuelve a bloquear a quien una persona ya liberó.
           if (r.count && baja) bajas.push({ telefono, origen: "respuesta", detalle: `Pidió la baja al contestarle a ${n.nombre}`, nota: texto });
         }
@@ -111,7 +126,8 @@ export async function recibirAviso(bd: Bd, app: number, cuerpo: unknown, ahora =
               error = coalesce(${error}, error),
               entregado_en = case when ${nuevo} in ('entregado', 'leido') then least(coalesce(entregado_en, ${cuando}), ${cuando}) else entregado_en end,
               leido_en = case when ${nuevo} = 'leido' then least(coalesce(leido_en, ${cuando}), ${cuando}) else leido_en end
-            where id = ${s.id} and not entra`;
+            where id = ${s.id} and not entra returning telefono`;
+          if (r[0]) await tocarChat(tx, numeroId, r[0].telefono as string);
           // Lo mandó otro sistema por el mismo número: cuenta para no escribirle dos veces en 30 días.
           if (!r.count && s.recipient_id && s.pricing?.category === "marketing" && nuevo !== "fallido") {
             await anotarEnvios(tx, [{ telefono: telefonoDe(s.recipient_id), dia: ahoraEnMexico(cuando).dia }]);
@@ -124,7 +140,6 @@ export async function recibirAviso(bd: Bd, app: number, cuerpo: unknown, ahora =
   return [...porRevisar];
 }
 
-type Sql = Parameters<typeof bloquear>[0];
 export async function anotarEnvios(bd: Sql, envios: { telefono: string; dia: string }[]): Promise<void> {
   await bd`
     insert into envios_previos (telefono, dia)

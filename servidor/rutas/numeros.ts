@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Bd } from "../bd.js";
+import { guardarSaliente } from "../chats/guardar.js";
 import type { Cifrado } from "../cifrado.js";
 import { type ClienteMeta, leer, MetaNoDisponible, MetaRechazo } from "../meta/cliente.js";
 import { abrirApp, cuentaDe, numerosDe, revisarNumero, revisarToken } from "../meta/numeros.js";
@@ -187,17 +188,9 @@ export function rutasNumeros({ bd, cifrado, meta }: { bd: Bd; cifrado: Cifrado; 
       token: n.acceso.token,
       cuerpo: { messaging_product: "whatsapp", recipient_type: "individual", to: `52${telefono}`, type: "text", text: { body: TEXTO_PRUEBA } },
     });
-    await guardarPrueba(bd, { respuesta: r, numero: n.id, telefono, tipo: "text", texto: TEXTO_PRUEBA });
+    await guardarSaliente(bd, { respuesta: r, numero: n.id, telefono, tipo: "text", texto: TEXTO_PRUEBA, autor: c.get("quien").nombre, prueba: true });
     return c.json({ ok: true });
   });
 
   return app;
-}
-
-export async function guardarPrueba(bd: Bd, m: { respuesta: Record<string, unknown>; numero: string; telefono: string; tipo: string; texto: string }): Promise<void> {
-  const id = leer.texto(leer.objeto((Array.isArray(m.respuesta.messages) ? m.respuesta.messages : [])[0]).id);
-  if (!id) throw new MetaNoDisponible("Meta aceptó el mensaje pero no dio su identificador.");
-  await bd`
-    insert into mensajes (id, numero_id, telefono, entra, tipo, texto, prueba, estado, fecha)
-    values (${id}, ${m.numero}, ${m.telefono}, false, ${m.tipo}, ${m.texto}, true, 'aceptado', now())`;
 }

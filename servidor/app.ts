@@ -7,6 +7,7 @@ import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import type { Bd } from "./bd.js";
+import type { Ayudante } from "./chats/ayudante.js";
 import type { Cifrado } from "./cifrado.js";
 import type { Config } from "./config.js";
 import type { IA } from "./ia/ia.js";
@@ -16,26 +17,29 @@ import type { Vigilante } from "./meta/vigilante.js";
 import { rutasArtes } from "./rutas/artes.js";
 import { rutasAvisos } from "./rutas/avisos.js";
 import { leerCuerpo } from "./rutas/comun.js";
+import { rutasBajas } from "./rutas/bajas.js";
+import { rutasChats, rutasEtiquetas } from "./rutas/chats.js";
 import { rutasConexion } from "./rutas/conexion.js";
 import { rutasCopys, rutasPlantillas } from "./rutas/copys.js";
 import { rutasDatos } from "./rutas/datos.js";
 import { rutasDescargas } from "./rutas/descargas.js";
 import { rutasEmpresas, rutasEquipos, rutasImagenes } from "./rutas/equipos.js";
 import { rutasIA } from "./rutas/ia.js";
+import { rutasInicio } from "./rutas/inicio.js";
 import { rutasNumeros } from "./rutas/numeros.js";
-import { rutasBajas, rutasRespuestas } from "./rutas/respuestas.js";
+import { rutasNovedades, rutasPreferencias } from "./rutas/novedades.js";
 import { rutasSeleccion } from "./rutas/seleccion.js";
 import { rutasUsuarios } from "./rutas/usuarios.js";
 import type { Calculadora } from "./seleccion/calculadora.js";
 import { type Entorno, Sesiones } from "./sesion.js";
 
 export interface Partes {
-  bd: Bd; cifrado: Cifrado; motor: Motor; calculadora: Calculadora; meta: ClienteMeta; vigilante: Vigilante; ia: IA; config: Config; carpetaWeb: string | null;
+  bd: Bd; cifrado: Cifrado; motor: Motor; calculadora: Calculadora; meta: ClienteMeta; vigilante: Vigilante; ayudante: Ayudante; ia: IA; config: Config; carpetaWeb: string | null;
 }
 
 const COMUN = 32 * 1024;
 // Estas rutas reciben archivos y ponen su propio límite.
-const CON_ARCHIVO = /^\/api\/(bajas\/importar|imagenes)$/;
+const CON_ARCHIVO = /^\/api\/(bajas\/importar|imagenes|chats\/adjuntos)$/;
 
 export function crearApp(o: Partes): Hono {
   const { bd, cifrado, calculadora, meta, ia, config } = o;
@@ -45,7 +49,7 @@ export function crearApp(o: Partes): Hono {
   app.use(secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], fontSrc: ["'self'"],
-      imgSrc: ["'self'", "data:"], connectSrc: ["'self'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
+      imgSrc: ["'self'", "data:"], mediaSrc: ["'self'"], manifestSrc: ["'self'"], connectSrc: ["'self'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
     },
     xFrameOptions: "DENY",
     referrerPolicy: "no-referrer",
@@ -65,7 +69,7 @@ export function crearApp(o: Partes): Hono {
     }
   });
 
-  app.route("/avisos/meta", rutasAvisos({ bd, cifrado, vigilante: o.vigilante }));
+  app.route("/avisos/meta", rutasAvisos({ bd, cifrado, vigilante: o.vigilante, ayudante: o.ayudante }));
 
   const api = new Hono<Entorno>();
   api.use(async (c, sigue) => {
@@ -83,7 +87,8 @@ export function crearApp(o: Partes): Hono {
 
   api.get("/sesion", async (c) => {
     const quien = await sesiones.quien(c);
-    return c.json({ activa: quien !== null, nombre: quien?.nombre ?? null, permiso: quien?.permiso ?? null });
+    const [p] = quien ? await bd<{ apariencia: object }[]>`select apariencia from preferencias where usuario = ${quien.usuario}` : [];
+    return c.json({ activa: quien !== null, nombre: quien?.nombre ?? null, permiso: quien?.permiso ?? null, apariencia: p?.apariencia ?? null });
   });
   api.post("/sesion", async (c) => {
     const d = await leerCuerpo(c, z.object({ usuario: z.string().min(1).max(200), clave: z.string().min(1).max(500) }));
@@ -113,7 +118,11 @@ export function crearApp(o: Partes): Hono {
   api.route("/artes", rutasArtes({ bd, ia }));
   api.route("/plantillas", rutasPlantillas({ bd, cifrado, meta }));
   api.route("/ia", rutasIA({ bd, ia }));
-  api.route("/respuestas", rutasRespuestas({ bd }));
+  api.route("/chats", rutasChats({ bd, cifrado, meta, ia }));
+  api.route("/etiquetas", rutasEtiquetas({ bd }));
+  api.route("/inicio", rutasInicio({ bd }));
+  api.route("/novedades", rutasNovedades({ bd }));
+  api.route("/preferencias", rutasPreferencias({ bd }));
   api.route("/bajas", rutasBajas({ bd, calculadora }));
   api.all("*", (c) => c.json({ error: "No existe esa ruta." }, 404));
   app.route("/api", api);
@@ -122,6 +131,8 @@ export function crearApp(o: Partes): Hono {
     const raiz = o.carpetaWeb;
     app.use("/assets/*", serveStatic({ root: raiz, onFound: (_r, c) => c.header("Cache-Control", "public, max-age=31536000, immutable") }));
     app.all("/assets/*", (c) => c.text("No encontrado", 404));
+    // El icono y la ficha para instalarla en el teléfono.
+    app.use("/:archivo{[\\w-]+\\.(?:png|js|webmanifest)}", serveStatic({ root: raiz, onFound: (_r, c) => c.header("Cache-Control", "public, max-age=3600") }));
     app.get("*", async (c) => {
       c.header("Cache-Control", "no-cache");
       return c.html(await readFile(`${raiz}/index.html`, "utf8"));
