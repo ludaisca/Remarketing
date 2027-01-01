@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Bd } from "../bd.js";
-import { type Equipo, precioDeImagen } from "../copys/revisar.js";
+import { afirmaciones, type Equipo, precioDeImagen } from "../copys/revisar.js";
 import { FallaDeIA } from "../ia/google.js";
 import type { IA } from "../ia/ia.js";
 import { guardarImagen } from "../imagenes.js";
@@ -25,6 +25,9 @@ No aparece ningún aparato, equipo médico, pantalla ni persona. No hay texto, l
 La parte de abajo a la derecha queda libre, con un piso o una superficie lisa donde después se va a colocar un producto. La parte izquierda es sencilla y de tono parejo, porque encima irá texto.
 Luz suave que entra por la izquierda, profundidad ligera, aspecto real y limpio. Los acentos de color combinan con ${color}.`;
 
+/** Los textos escritos a mano en un arte; el precio va aparte. */
+const loQueDice = (receta: Record<string, unknown> | null) => ["titulo", "apoyo", "nota"].map((k) => receta?.[k]).filter((t) => typeof t === "string").join("\n");
+
 export function rutasArtes({ bd, ia }: { bd: Bd; ia: IA }): Hono<Entorno> {
   const app = new Hono<Entorno>();
   app.onError((error, c) => {
@@ -34,12 +37,12 @@ export function rutasArtes({ bd, ia }: { bd: Bd; ia: IA }): Hono<Entorno> {
   const noEsta = { error: "No existe ese arte." };
 
   app.get("/", async (c) => {
-    const filas = await bd<{ precio: number | null; datos: Equipo | null }[]>`
+    const filas = await bd<{ precio: number | null; receta: Record<string, unknown> | null; datos: Equipo | null }[]>`
       select a.id, a.nombre, a.empresa, a.equipo, a.origen, a.cuadrado, a.horizontal, a.receta, a.precio::float8 as precio, a.archivado, a.creado_por, a.creado_en, e.nombre as equipo_nombre,
         case when e.id is not null then (select to_jsonb(x) from (select ${columnasDeEquipo(bd)}) x) end as datos
       from artes a left join equipos e on e.id = a.equipo where a.archivado = ${c.req.query("archivados") === "si"} order by a.id desc limit 300`;
     const hoy = ahoraEnMexico().dia;
-    return c.json({ artes: filas.map(({ datos, ...a }) => ({ ...a, aviso: datos && precioDeImagen(a.precio, datos, hoy) })) });
+    return c.json({ artes: filas.map(({ datos, ...a }) => ({ ...a, aviso: datos && (precioDeImagen(a.precio, datos, hoy) ?? afirmaciones(loQueDice(a.receta), datos, hoy).find((h) => h.grave)?.texto ?? null) })) });
   });
 
   const guardar = (d: z.output<typeof arte>) => ({ ...d, receta: d.receta && (bd.json(d.receta as never) as never), precio: d.precio === null ? null : String(d.precio) });

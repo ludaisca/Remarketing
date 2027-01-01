@@ -13,6 +13,10 @@ import { Descargas } from "./Descargas";
 import { ContextoYo, mensajeDe, ProveedorDeEstado, type Yo } from "./estado";
 import { Aviso } from "./piezas";
 import { useRuta, useTituloDePagina } from "./ruta";
+import { InteligenciaArtificial } from "./IA";
+import { Artes } from "./mensajes/Artes";
+import { Copys } from "./mensajes/Copys";
+import { Equipos } from "./mensajes/Equipos";
 import { Seleccion } from "./Seleccion";
 import { Usuarios } from "./Usuarios";
 import { Bajas } from "./whatsapp/Bajas";
@@ -48,7 +52,7 @@ export function App() {
 }
 
 const PANTALLAS: Record<string, () => ReactNode> = {
-  datos: Datos, descargas: Descargas, numeros: Numeros, respuestas: Respuestas, bajas: Bajas, usuarios: Usuarios,
+  datos: Datos, descargas: Descargas, numeros: Numeros, respuestas: Respuestas, bajas: Bajas, usuarios: Usuarios, equipos: Equipos, copys: Copys, artes: Artes, ia: InteligenciaArtificial,
 };
 
 function Pantalla() {

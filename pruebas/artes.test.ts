@@ -48,6 +48,15 @@ test("un arte se guarda, se cambia y se archiva", async () => {
   await m.pedir("PUT", `/api/artes/${id}/archivado`, { archivado: false });
 });
 
+test("lo escrito a mano en un arte también se compara con los datos del equipo", async () => {
+  const { id } = (await m.pedir("POST", "/api/artes", arte({ nombre: "A mano", precio: null, receta: { titulo: "Ultrasonido X100", apoyo: "Hoy en $99,000 pesos", nota: "" } }))).json;
+  const suyo = async () => (await lista()).find((a: { id: number }) => a.id === id).aviso;
+  assert.match(await suyo(), /99,000 no es un precio/);
+  await m.pedir("PUT", `/api/artes/${id}`, arte({ nombre: "A mano", precio: null, receta: { titulo: "Ultrasonido X100", apoyo: "Instalación incluida" } }));
+  assert.match(await suyo(), /Promete instalación/);
+  await m.bd`delete from artes where id = ${id}`;
+});
+
 test("si el precio cambia, avisa en el arte y en el mensaje que lo usa", async () => {
   const { id } = (await m.pedir("POST", "/api/copys", {
     empresa: 1, equipo: 1, segmento: "lead", enfoque: "uso", cuerpo: "Hola, {{nombre}}: el ultrasonido portátil X100 cabe en una mochila. ¿Dónde lo usaría?", botones: ["Precio del ultrasonido"], imagen: cuadrado,

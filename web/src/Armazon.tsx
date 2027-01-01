@@ -1,6 +1,6 @@
 import {
-  BanIcon, BriefcaseBusinessIcon, CalendarCheck2Icon, ClipboardCheckIcon, CloudDownloadIcon, FileTextIcon, LayoutDashboardIcon, ListOrderedIcon, LogOutIcon, type LucideIcon, MessageCircleReplyIcon, MessagesSquareIcon,
-  MoonIcon, PackageIcon, RadioTowerIcon, SlidersHorizontalIcon, SmartphoneIcon, SunIcon, SunMoonIcon, TriangleAlertIcon, UserRoundCogIcon, UserRoundXIcon, UsersRoundIcon,
+  BanIcon, BriefcaseBusinessIcon, CalendarCheck2Icon, ClipboardCheckIcon, CloudDownloadIcon, FileTextIcon, LayoutDashboardIcon, ListOrderedIcon, ImagesIcon, LogOutIcon, type LucideIcon, MessageCircleReplyIcon, MessageSquareTextIcon, MessagesSquareIcon,
+  MoonIcon, PackageIcon, RadioTowerIcon, SlidersHorizontalIcon, SmartphoneIcon, SparklesIcon, StethoscopeIcon, SunIcon, SunMoonIcon, TriangleAlertIcon, UserRoundCogIcon, UserRoundXIcon, UsersRoundIcon,
 } from "lucide-react";
 import { cn } from "cn";
 import { type ReactNode, useContext } from "react";
@@ -63,6 +63,14 @@ function Menu({ alSalir }: { alSalir: () => void }) {
           ]}
         />
         <Grupo
+          titulo="Mensajes"
+          secciones={[
+            { a: "/equipos", nombre: "Equipos", icono: StethoscopeIcon },
+            { a: "/copys", nombre: "Copys", icono: MessageSquareTextIcon },
+            { a: "/artes", nombre: "Artes", icono: ImagesIcon },
+          ]}
+        />
+        <Grupo
           titulo="WhatsApp"
           secciones={[
             { a: "/numeros", nombre: "Números", icono: SmartphoneIcon },
@@ -81,7 +89,7 @@ function Menu({ alSalir }: { alSalir: () => void }) {
             { a: "/descargas", nombre: "Descargas", icono: CloudDownloadIcon },
           ]}
         />
-        {admin && <Grupo titulo="Ajustes" secciones={[{ a: "/usuarios", nombre: "Usuarios", icono: UserRoundCogIcon }]} />}
+        {admin && <Grupo titulo="Ajustes" secciones={[{ a: "/ia", nombre: "Inteligencia artificial", icono: SparklesIcon }, { a: "/usuarios", nombre: "Usuarios", icono: UserRoundCogIcon }]} />}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>

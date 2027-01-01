@@ -31,6 +31,8 @@ test("un mensaje solo dice precios, promociones y promesas que existen", () => {
   assert.match(con("Con 30% de descuento.")[0]!, /30 %/);
   assert.deepEqual(con("Incluye el carro de regalo."), []);
   assert.match(con("Envío a todo México.")[0]!, /envío o entrega/);
+  assert.match(con("El envío va incluido.")[0]!, /envío o entrega/);
+  assert.deepEqual(con("¿Le envío la ficha, o se la envío mañana?"), []);
   assert.match(con("Quedan pocas piezas.")[0]!, /pocas piezas/);
   assert.match(graves(BUENO.replace("180,000", "200,000").replace("El ", "En promoción: el "), { promo_precio: null, promo_texto: null, promo_hasta: null })[0]!, /no tiene/);
   assert.match(graves(BUENO, { activo: false })[0]!, /desactivado/);

@@ -50,11 +50,42 @@ export function montos(texto: string): number[] {
 const porcentajes = (t: string) => [...t.matchAll(/(\d+(?:\.\d+)?)\s*(?:%|por ciento)/g)].map((m) => Number(m[1]));
 
 // Lo que suena a compromiso de la empresa: solo se dice si está en el equipo.
+// «¿Se la envío?» es el verbo, no una promesa.
 const PROMESAS: [RegExp, string][] = [
   [/\bgratis\b|\bsin costo\b|\bde regalo\b|\bregalamos\b/, "algo gratis"], [/\bmeses sin intereses\b|\bmsi\b/, "meses sin intereses"], [/\bfinanciamiento\b|\bcredito\b|\benganche\b/, "financiamiento"],
-  [/\bgarantia\b/, "garantía"], [/\benvio\b|\bentrega\b/, "envío o entrega"], [/\binstalacion\b/, "instalación"], [/\bcapacitacion\b/, "capacitación"],
+  [/\bgarantia\b/, "garantía"], [/(?<!\b(?:se|te|les?|l[ao]s?|yo) )\benvio\b|\bentrega\b/, "envío o entrega"], [/\binstalacion\b/, "instalación"], [/\bcapacitacion\b/, "capacitación"],
   [/\bcofepris\b|\bregistro sanitario\b|\bcertificad/, "un registro o certificado"], [/\bultimas? (piezas?|unidades?|equipos?)\b|\bpocas piezas\b|\bhasta agotar\b/, "que quedan pocas piezas"],
 ];
+
+/** Los precios, promociones y promesas de un texto que no coinciden con los datos del equipo. */
+export function afirmaciones(texto: string, e: Equipo, hoy: string): Hallazgo[] {
+  const h: Hallazgo[] = [];
+  const grave = (motivo: string) => h.push({ grave: true, texto: motivo });
+  const detalle = (motivo: string) => h.push({ grave: false, texto: motivo });
+  const plano = llano(texto);
+  const vigente = promocionVigente(e, hoy);
+  const datos = [e.se_puede_decir, vigente ? (e.promo_texto ?? "") : ""].join("\n");
+  const validos = new Set([e.precio, vigente ? e.promo_precio : null, ...montos(datos)].filter((n) => n !== null));
+  const dichos = montos(texto);
+  for (const m of new Set(dichos)) {
+    if (validos.has(m)) continue;
+    const esPromo = m === e.promo_precio;
+    grave(esPromo ? `$${dinero.format(m)} era el precio de una promoción que venció.` : `$${dinero.format(m)} no es un precio de ${e.nombre}${e.precio === null ? ", que no tiene precio guardado" : ""}.`);
+  }
+  if (dichos.length && e.moneda === "USD" && !/\busd\b|dolar|dlls/.test(plano)) grave("El precio es en dólares y el mensaje no lo dice.");
+  if (vigente && e.precio !== null && dichos.includes(e.precio) && e.promo_precio !== null && !dichos.includes(e.promo_precio)) detalle(`Dice el precio de lista y hoy hay promoción en ${enDinero(e.promo_precio, e.moneda)}.`);
+  const rebaja = vigente && e.precio && e.promo_precio ? Math.round((1 - e.promo_precio / e.precio) * 100) : null;
+  const conocidos = new Set([rebaja, ...porcentajes(llano(datos))]);
+  for (const p of new Set(porcentajes(plano))) if (!conocidos.has(p)) grave(`${p} % no aparece en los datos de ${e.nombre}.`);
+  if (/\bpromocion|\bdescuento|\boferta|\brebaja|\bprecio especial/.test(plano) && !vigente) grave(e.promo_hasta ? "Habla de una promoción que ya venció." : `Habla de una promoción y ${e.nombre} no tiene.`);
+  else if (vigente && (dichos.includes(e.promo_precio ?? -1) || /\bpromocion|\bdescuento|\boferta/.test(plano))) {
+    const quedan = Math.round((Date.parse(e.promo_hasta!) - Date.parse(hoy)) / 86_400_000);
+    if (quedan <= DIAS_DE_AVISO) detalle(quedan === 0 ? "La promoción vence hoy." : `La promoción vence en ${quedan} ${quedan === 1 ? "día" : "días"}, y Meta puede tardar uno en revisar.`);
+  }
+  const respaldo = llano(datos);
+  for (const [patron, nombre] of PROMESAS) if (patron.test(plano) && !patron.test(respaldo)) grave(`Promete ${nombre} y no está en lo que se puede decir de ${e.nombre}.`);
+  return h;
+}
 
 export function revisar(t: Texto, e: Equipo, hoy: string): Hallazgo[] {
   const h: Hallazgo[] = [];
@@ -76,30 +107,9 @@ export function revisar(t: Texto, e: Equipo, hoy: string): Hallazgo[] {
   if (/https?:\/\/|www\.|wa\.me|\b[a-z0-9-]+\.(com|mx|net|org)\b/.test(plano)) grave("Lleva una liga. Quítala: el equipo responde en el mismo chat.");
   if (/\d(?:[\s-]?\d){9,}/.test(cuerpo)) grave("Parece llevar un teléfono. Quítalo: la persona contesta en el mismo chat.");
 
-  // Precios y promociones
-  const vigente = promocionVigente(e, hoy);
-  const datos = [e.se_puede_decir, vigente ? (e.promo_texto ?? "") : ""].join("\n");
-  const validos = new Set([e.precio, vigente ? e.promo_precio : null, ...montos(datos)].filter((n) => n !== null));
-  const dichos = montos(cuerpo);
-  for (const m of new Set(dichos)) {
-    if (validos.has(m)) continue;
-    const esPromo = m === e.promo_precio;
-    grave(esPromo ? `$${dinero.format(m)} era el precio de una promoción que venció.` : `$${dinero.format(m)} no es un precio de ${e.nombre}${e.precio === null ? ", que no tiene precio guardado" : ""}.`);
-  }
-  if (dichos.length && e.moneda === "USD" && !/\busd\b|dolar|dlls/.test(plano)) grave("El precio es en dólares y el mensaje no lo dice.");
-  if (vigente && e.precio !== null && dichos.includes(e.precio) && e.promo_precio !== null && !dichos.includes(e.promo_precio)) detalle(`Dice el precio de lista y hoy hay promoción en ${enDinero(e.promo_precio, e.moneda)}.`);
+  h.push(...afirmaciones(cuerpo, e, hoy));
   const deImagen = precioDeImagen(t.precio, e, hoy);
   if (deImagen) grave(deImagen);
-  const rebaja = vigente && e.precio && e.promo_precio ? Math.round((1 - e.promo_precio / e.precio) * 100) : null;
-  const conocidos = new Set([rebaja, ...porcentajes(llano(datos))]);
-  for (const p of new Set(porcentajes(plano))) if (!conocidos.has(p)) grave(`${p} % no aparece en los datos de ${e.nombre}.`);
-  if (/\bpromocion|\bdescuento|\boferta|\brebaja|\bprecio especial/.test(plano) && !vigente) grave(e.promo_hasta ? "Habla de una promoción que ya venció." : `Habla de una promoción y ${e.nombre} no tiene.`);
-  else if (vigente && (dichos.includes(e.promo_precio ?? -1) || /\bpromocion|\bdescuento|\boferta/.test(plano))) {
-    const quedan = Math.round((Date.parse(e.promo_hasta!) - Date.parse(hoy)) / 86_400_000);
-    if (quedan <= DIAS_DE_AVISO) detalle(quedan === 0 ? "La promoción vence hoy." : `La promoción vence en ${quedan} ${quedan === 1 ? "día" : "días"}, y Meta puede tardar uno en revisar.`);
-  }
-  const respaldo = llano(datos);
-  for (const [patron, nombre] of PROMESAS) if (patron.test(plano) && !patron.test(respaldo)) grave(`Promete ${nombre} y no está en lo que se puede decir de ${e.nombre}.`);
 
   // Botones
   const botones = t.botones.map((b) => b.trim());

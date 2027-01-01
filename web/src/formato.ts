@@ -19,6 +19,8 @@ export function fechaHora(iso: string | null): string {
 }
 /** Un día de calendario ("2026-12-30"), sin zona horaria. */
 export const diaCalendario = (dia: string) => CALENDARIO.format(new Date(`${dia}T00:00:00Z`));
+/** "31 de enero de 2027". */
+export const diaLargo = (dia: string) => new Date(`${dia}T00:00:00Z`).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 /** "1 dic – 31 dic 2026"; el primer año solo se escribe si es otro. */
 export function periodo(desde: string, hasta: string): string {
   if (desde === hasta) return diaCalendario(desde);

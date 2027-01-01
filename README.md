@@ -2,11 +2,15 @@
 
 App independiente para el remarketing por WhatsApp con los datos comerciales de Limenka. Es un proyecto aparte de WAB: no comparte con él código, base de datos ni contenedor, y sus contactos no se cruzan con los de WAB. Hasta el 31 de diciembre de 2026 vivió en la carpeta `remarketing/` de ese repositorio.
 
-**Todavía no envía ningún mensaje.**
+**Va a reemplazar a WAB.** Ya conecta números directo a Meta, crea mensajes y artes, y manda pruebas al teléfono propio. **Todavía no envía nada a clientes**: no hay ninguna función de envío masivo.
 
 - Fase 1 (hecha): descarga los datos de Limenka a tablas propias y permite consultarlos.
 - Fase 2 (hecha): reglas de la metodología, lista del día, motivo de cada exclusión y revisión manual de 100 casos.
-- Fase 3 (pendiente): envío a través de WAB, apagado hasta que alguien lo encienda.
+- Etapa 1 (hecha): números de WhatsApp conectados directo a Meta, respuestas, bajas y usuarios con permisos.
+- Etapa 2 (hecha): catálogo de equipos y creador de copys con IA, hasta la aprobación de Meta.
+- Etapa 3 (hecha): creador de artes.
+- Etapa 4 (pendiente): envíos, apagados hasta que alguien los encienda.
+- Etapa 5 (pendiente): resultados.
 
 ## Cómo funciona la descarga
 
@@ -30,6 +34,30 @@ App independiente para el remarketing por WhatsApp con los datos comerciales de 
 - La lista es del siguiente día hábil (lunes a viernes). **No conoce los días festivos.**
 - La revisión guarda una copia de cada decisión, así que no cambia aunque se vuelva a calcular.
 
+## Números de WhatsApp
+
+La página *Números* trae la guía para conectar uno, paso a paso. Lo que conviene saber antes de tocar el código (`servidor/meta`):
+
+- Cada App de Meta tiene su propia dirección de avisos, con un final secreto, y cada aviso se comprueba con la firma de la App. El token, la clave secreta y el PIN se guardan cifrados y no se vuelven a mostrar.
+- **Conectar un número no cambia nada en Meta por su cuenta**: la dirección de avisos la pega una persona en el panel. Un mismo número puede avisar a dos sistemas si cada uno usa su propia App.
+- La app vuelve a leer sola calidad, límite y estado de las plantillas (`vigilante.ts`).
+- Quien contesta BAJA (o algo equivalente) queda en *No contactar* en todos los números. Ahí mismo se importa un CSV `telefono,tipo,fecha` con las bajas, los bloqueados y los últimos envíos de otro sistema.
+- Solo se puede mandar una prueba a un teléfono que le haya escrito a ese número en las últimas 24 horas.
+
+## Equipos, copys y artes
+
+- **Equipos es la única fuente de lo que se puede afirmar**: precio, promoción con su último día y una lista de datos. Ni la IA ni una persona pueden mandar a Meta un mensaje con un precio, porcentaje o promesa que no esté ahí.
+- `servidor/copys/revisar.ts` hace esas comprobaciones sin IA, con funciones puras que usan tanto el servidor como la pantalla. Se repiten cada vez que se lee un copy o un arte, así que un precio que cambia o una promoción que vence los marca solos.
+- La IA escribe tres mensajes (precio, ventaja y pregunta) y otra petición los lee sin saber quién los escribió. **Mandar a Meta es la aprobación de una persona**, y solo la da un administrador.
+- Un copy que ya está en Meta no se cambia: se duplica. Todos llevan al pie cómo darse de baja.
+- En los artes la IA hace **solo el fondo**. La foto del equipo, el logo, los textos y el precio los acomoda `web/src/mensajes/componer.ts` en el navegador, en cuadrado (1080 × 1080) y horizontal (1200 × 628).
+- La app no puede leer un arte que se sube terminado: su precio lo revisa una persona.
+- La IA usa una sola llave de Google, guardada cifrada, con un tope de gasto al mes. El gasto que se muestra es un cálculo con los precios de `servidor/ia/google.ts`.
+
+## Usuarios
+
+Hay tres permisos: *administrador* (números, usuarios, IA y mandar a Meta), *editor* (equipos, copys, artes, revisión y "No contactar") y *solo lectura*. El administrador de las variables de entorno siempre entra, aunque no haya otro usuario.
+
 ## La interfaz
 
 React con [shadcn/ui](https://ui.shadcn.com/) sobre Base UI y Tailwind 4. El servidor solo entrega los archivos ya construidos, por eso estas librerías van en `devDependencies`.
@@ -46,9 +74,9 @@ React con [shadcn/ui](https://ui.shadcn.com/) sobre Base UI y Tailwind 4. El ser
 2. Variables (ver `.env.example`): `BD_CLAVE`, `CLAVE_CIFRADO`, `ADMIN_USUARIO`, `ADMIN_CLAVE`.
 3. Dominio en el servicio `remarketing`, con el puerto 4000: `https://<subdominio>:4000` (ese puerto es el interno; se entra por HTTPS normal).
 
-Después, entra y guarda el token de Limenka en la pantalla. Se cifra con `CLAVE_CIFRADO` y nunca se vuelve a mostrar. Si esa clave cambia, hay que guardar el token otra vez. Cambiar `ADMIN_CLAVE` cierra todas las sesiones.
+Después, entra y guarda el token de Limenka en la pantalla. Se cifra con `CLAVE_CIFRADO` y nunca se vuelve a mostrar. Si esa clave cambia, hay que volver a guardar el token de Limenka, las Apps de Meta y la llave de Google. Cambiar `ADMIN_CLAVE` cierra todas las sesiones.
 
-Respalda el volumen `remarketing_bd`: los "No contactar" puestos a mano, las revisiones, los ajustes y los ausentes solo existen ahí. Lo demás se puede volver a bajar.
+Respalda el volumen `remarketing_bd`: los "No contactar", las revisiones, los ajustes, los números conectados, los usuarios, los copys, los artes y sus imágenes solo existen ahí. Lo demás se puede volver a bajar.
 
 ## Desarrollo
 
@@ -68,13 +96,16 @@ docker run --rm --network remarketing-pruebas -e BD_PRUEBAS=postgres://postgres:
   -v "$PWD":/app -w /app node:22-slim npm run probar
 ```
 
-Las pruebas usan un Limenka simulado con datos inventados. Nunca agregues respuestas reales, tokens ni datos de personas.
+Las pruebas usan un Limenka, un Meta y un Google simulados, con datos inventados (`META_URL` y `GOOGLE_URL` cambian a dónde se conecta). Nunca agregues respuestas reales, tokens ni datos de personas.
 
 | Carpeta | Contenido |
 |---|---|
 | `servidor/limenka` | Cliente del endpoint, tramos, motor de descarga y guardado |
 | `servidor/seleccion` | Teléfonos, equipos, lectura de notas, reglas y cálculo |
+| `servidor/meta` | Cliente de Meta, avisos firmados, plantillas y vigilante |
+| `servidor/copys` | Comprobaciones de un mensaje y redactor con IA |
+| `servidor/ia` | Cliente de Google, llave, costos y tope |
 | `servidor/rutas` | API de la pantalla |
 | `servidor/migraciones` | SQL en orden; se aplica solo al arrancar |
-| `web/src` | Interfaz |
-| `pruebas` | Unidad, motor, API, reglas y selección |
+| `web/src` | Interfaz (`whatsapp`: números, respuestas y bajas; `mensajes`: equipos, copys y artes) |
+| `pruebas` | Un archivo por tema, cada uno con su propia base |
