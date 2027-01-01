@@ -1,7 +1,16 @@
+import { BanIcon, CircleCheckIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react";
+import { cn } from "cn";
 import { useEffect, useState } from "react";
-import { api, type Decision, ErrorApi, type Motivo } from "./api";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api, type Decision, type Motivo } from "./api";
+import { mensajeDe } from "./estado";
 import { diaCalendario, frase, numero, telefono, titulo } from "./formato";
-import { MOTIVOS, TIPOS, TURNOS } from "./reglas-texto";
+import { Renglon, Seccion } from "./historial";
+import { Aviso, Confirmar, EtiquetaTipo } from "./piezas";
+import { MOTIVOS, TURNOS } from "./reglas-texto";
 
 interface Detalle {
   clave: string;
@@ -20,125 +29,125 @@ interface Detalle {
 
 const CLASE = { sistema: "Automático", plantilla: "Plantilla", persona: "Persona" };
 const dia = (d: string | null) => (d ? diaCalendario(d) : "sin fecha");
+const unir = (...t: (string | null | undefined)[]) => t.filter((x) => x && x !== "—").join(" · ");
 
 /** Todo lo que se sabe de un teléfono y por qué entra o queda fuera. */
-export function Expediente({ clave, alCargar, alCambiar }: { clave: string; alCargar?: (nombre: string) => void; alCambiar?: () => void }) {
+export function Expediente({ clave, alCambiar }: { clave: string; alCambiar?: () => void }) {
   const [d, setD] = useState<Detalle>();
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [preguntando, setPreguntando] = useState(false);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
     const corte = new AbortController();
     setError("");
-    api<Detalle>(`/seleccion/expediente/${encodeURIComponent(clave)}`, { senal: corte.signal }).then((r) => {
-      setD(r);
-      alCargar?.(titulo(r.contactos.find((c) => c.nombre)?.nombre));
-    }, (x: unknown) => {
-      if (!corte.signal.aborted) setError(x instanceof ErrorApi ? x.message : "No se pudo abrir el teléfono.");
+    api<Detalle>(`/seleccion/expediente/${encodeURIComponent(clave)}`, { senal: corte.signal }).then(setD, (x: unknown) => {
+      if (!corte.signal.aborted) setError(mensajeDe(x, "No se pudo abrir el teléfono."));
     });
     return () => corte.abort();
-    // alCargar solo pone el título.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave, version]);
 
   async function bloquear(activo: boolean) {
     setGuardando(true);
-    setError("");
     try {
       await api(`/seleccion/bloqueo/${encodeURIComponent(clave)}`, { metodo: "PUT", cuerpo: { activo } });
+      toast.success(activo ? "Marcado como No contactar" : "Se quitó No contactar");
       setVersion((v) => v + 1);
       alCambiar?.();
     } catch (x) {
-      setError(x instanceof ErrorApi ? x.message : "No se pudo guardar.");
+      toast.error(mensajeDe(x, "No se pudo guardar."));
     } finally {
       setGuardando(false);
     }
   }
 
-  if (!d || d.clave !== clave) return error ? <p className="aviso error" role="alert">{error}</p> : <p className="cargando">Cargando…</p>;
+  if (!d || d.clave !== clave) {
+    if (error) return <Aviso tono="error">{error}</Aviso>;
+    return <div className="grid gap-4" role="status" aria-label="Cargando"><Skeleton className="h-36 rounded-xl" /><Skeleton className="h-20" /><Skeleton className="h-20" /></div>;
+  }
   const { decision: x } = d;
   const r = x.registro;
   const bloqueado = x.razones.some((z) => z.motivo === "no_contactar");
+  const entra = x.turno !== null;
   return (
-    <div className="expediente">
-      {error && <p className="aviso error" role="alert">{error}</p>}
-      <section className={`decision ${x.turno ? "entra" : "fuera"}`}>
-        <div className="encabezado">
-          <h3>{x.turno ? "Puede recibir el mensaje" : "Queda fuera"}</h3>
-          <span className="numero">{telefono(d.telefono ?? d.contactos[0]?.telefono ?? null)}</span>
-        </div>
-        {x.turno ? (
-          <p>Turno {x.turno}: {TURNOS[x.turno]!.toLowerCase()}.</p>
-        ) : (
-          <ul className="razones">
+    <div className="grid grid-cols-1 gap-6">
+      {error && <Aviso tono="error">{error}</Aviso>}
+      <section aria-label="Decisión" className={cn("grid grid-cols-1 gap-3 rounded-xl border p-4 text-sm", entra ? "border-primary/30 bg-primary/5" : "bg-muted/50")}>
+        <h3 className="flex items-center gap-2 text-base font-medium">
+          {entra ? <CircleCheckIcon className="size-5 text-primary" /> : <CircleSlashIcon className="size-5 text-muted-foreground" />}
+          {entra ? "Puede recibir el mensaje" : "Queda fuera"}
+        </h3>
+        {entra ? <p>Turno {x.turno}: {TURNOS[x.turno!]!.toLowerCase()}.</p> : (
+          <ul className="grid gap-3">
             {x.razones.map((z) => (
-              <li key={z.motivo}>
-                <p><strong>{MOTIVOS[z.motivo]}.</strong> {z.detalle}.</p>
-                {z.nota && <blockquote>{z.nota}</blockquote>}
+              <li key={z.motivo} className="grid gap-1">
+                <p><span className="font-medium">{MOTIVOS[z.motivo]}.</span> {z.detalle}.</p>
+                {z.nota && <blockquote className="border-l-2 pl-3 text-muted-foreground">{z.nota}</blockquote>}
               </li>
             ))}
           </ul>
         )}
-        {!x.turno && x.libre && <p className="suave">Puede entrar desde el {diaCalendario(x.libre)}.</p>}
-        <p className="suave">
+        {!entra && x.libre && <p>Puede entrar desde el {diaCalendario(x.libre)}.</p>}
+        <p className="text-muted-foreground">
           Lo representa su {r.tipo === "lead" ? "registro" : r.tipo === "oportunidad" ? "cotización" : "registro de cliente"} del {dia(r.dia)}: {frase(r.categoria)}, {titulo(r.esfera)}, {titulo(r.ejecutivo)}.
         </p>
         {d.telefono && (
-          <button className="boton" disabled={guardando} onClick={() => void bloquear(!bloqueado)}>{bloqueado ? "Quitar No contactar" : "Marcar No contactar"}</button>
+          <div>
+            <Button variant="outline" size="sm" disabled={guardando} onClick={() => setPreguntando(true)}>
+              {bloqueado ? <RotateCcwIcon data-icon="inline-start" /> : <BanIcon data-icon="inline-start" />}{bloqueado ? "Quitar No contactar" : "Marcar No contactar"}
+            </Button>
+          </div>
         )}
       </section>
 
-      <h3>{d.contactos.length === 1 ? "Contacto" : `${d.contactos.length} contactos con este teléfono`}</h3>
-      <ul className="renglones">
+      <Seccion titulo={d.contactos.length > 1 ? "Contactos con este teléfono" : "Contacto"} cuenta={d.contactos.length > 1 ? d.contactos.length : undefined}>
         {d.contactos.map((c) => (
-          <li key={c.id}>
-            <p><strong>{titulo(c.nombre)}</strong> <span className="suave">{TIPOS[c.es_cliente ? "cliente" : "lead"]}, alta {dia(c.dia)}</span></p>
-            <p>{[frase(c.fase), frase(c.categoria), frase(c.perfil)].filter((t) => t !== "—").join(", ")}</p>
-            <p className="suave">{titulo(c.esfera)}, {titulo(c.ejecutivo)}</p>
-          </li>
+          <Renglon key={c.id} titulo={titulo(c.nombre)} lado={`alta ${dia(c.dia)}`}>
+            <p>{unir(frase(c.fase), frase(c.categoria), frase(c.perfil))}</p>
+            <p className="flex items-center justify-between gap-2 text-muted-foreground"><span className="truncate">{unir(titulo(c.ejecutivo), titulo(c.esfera))}</span><EtiquetaTipo tipo={c.es_cliente ? "cliente" : "lead"} /></p>
+          </Renglon>
         ))}
-      </ul>
+      </Seccion>
 
-      <h3>Cotizaciones</h3>
-      {d.cotizaciones.length === 0 ? <p className="suave">Ninguna.</p> : (
-        <ul className="renglones">
-          {d.cotizaciones.map((q) => (
-            <li key={q.id}>
-              <p><strong>{q.folio ?? "Sin folio"}</strong> <span className="suave">{dia(q.dia)}, {q.descartada ? "descartada" : q.cerrada ? "cerrada" : frase(q.fase).toLowerCase()}, {titulo(q.esfera)}</span></p>
-              <p>{q.categorias.map(frase).join(", ") || "Sin categoría"}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Seccion titulo="Cotizaciones" cuenta={d.cotizaciones.length} vacio="Ninguna.">
+        {d.cotizaciones.map((q) => (
+          <Renglon key={q.id} titulo={q.folio ?? "Sin folio"} lado={dia(q.dia)}>
+            <p>{q.categorias.map(frase).join(", ") || "Sin categoría"}</p>
+            <p className="text-muted-foreground">{unir(q.descartada ? "Descartada" : q.cerrada ? "Cerrada" : frase(q.fase), titulo(q.esfera))}</p>
+          </Renglon>
+        ))}
+      </Seccion>
 
-      <h3>Pedidos</h3>
-      {d.pedidos.length === 0 ? <p className="suave">Ninguno.</p> : (
-        <ul className="renglones">
-          {d.pedidos.map((p) => (
-            <li key={p.id}>
-              <p><strong>{p.folio ?? "Sin folio"}</strong> <span className="suave">{dia(p.dia)}{p.es_demo ? ", demo" : ""}</span></p>
-              <p>{frase(p.estatus)}{p.estatus_salida ? `, ${p.estatus_salida.toLowerCase()}` : ""}. {p.categorias.map(frase).join(", ")}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Seccion titulo="Pedidos" cuenta={d.pedidos.length} vacio="Ninguno.">
+        {d.pedidos.map((p) => (
+          <Renglon key={p.id} titulo={<>{p.folio ?? "Sin folio"}{p.es_demo && <Badge variant="secondary" className="ml-2">Demo</Badge>}</>} lado={dia(p.dia)}>
+            <p>{p.categorias.map(frase).join(", ") || "Sin categoría"}</p>
+            <p className="text-muted-foreground">{unir(frase(p.estatus), frase(p.estatus_salida))}</p>
+          </Renglon>
+        ))}
+      </Seccion>
 
-      <h3>Seguimientos</h3>
-      {d.seguimientos.length === 0 ? <p className="suave">Ninguno en los periodos descargados.</p> : (
-        <ul className="renglones">
+      <div className="grid grid-cols-1 gap-2">
+        <Seccion titulo="Seguimientos" cuenta={d.totalSeguimientos} vacio="Ninguno en los periodos descargados.">
           {d.seguimientos.map((s, i) => (
-            <li key={i} className={s.clase}>
-              <p>
-                <strong>{dia(s.dia)}</strong> <span className="suave">{CLASE[s.clase]}{s.clase === "persona" && s.canal ? `, ${s.canal.toLowerCase()}` : ""}</span>
-                {s.senal && <span className="senal">{MOTIVOS[s.senal]}</span>}
-              </p>
-              <p className="nota">{s.observaciones || s.motivo || "Sin texto"}</p>
-            </li>
+            <Renglon key={i} titulo={<span className={cn(s.clase !== "persona" && "font-normal text-muted-foreground")}>{CLASE[s.clase]}{s.clase === "persona" && s.canal ? `, ${s.canal.toLowerCase()}` : ""}</span>} lado={dia(s.dia)}>
+              <p className={cn("whitespace-pre-line wrap-anywhere", s.clase !== "persona" && "text-muted-foreground")}>{s.observaciones || s.motivo || "Sin texto"}</p>
+              {s.senal && <div className="mt-1"><Badge variant="secondary">{MOTIVOS[s.senal]}</Badge></div>}
+            </Renglon>
           ))}
-        </ul>
-      )}
-      {d.totalSeguimientos > d.seguimientos.length && <p className="suave">Se muestran los {d.seguimientos.length} más recientes de {numero(d.totalSeguimientos)}.</p>}
+        </Seccion>
+        {d.totalSeguimientos > d.seguimientos.length && <p className="text-xs text-muted-foreground">Se muestran los {d.seguimientos.length} más recientes de {numero(d.totalSeguimientos)}.</p>}
+      </div>
+
+      <Confirmar
+        abierto={preguntando} titulo={bloqueado ? "¿Quitar No contactar?" : "¿Marcar No contactar?"} accion={bloqueado ? "Quitar" : "Marcar"} peligro={!bloqueado}
+        alConfirmar={() => void bloquear(!bloqueado)} alCerrar={() => setPreguntando(false)}
+      >
+        {bloqueado
+          ? `Las notas anteriores en las que ${telefono(d.telefono)} pidió no ser contactado dejan de contar. Si lo vuelve a pedir, se excluye otra vez.`
+          : `${telefono(d.telefono)} sale de la fila y no vuelve a entrar hasta que alguien quite la marca.`}
+      </Confirmar>
     </div>
   );
 }

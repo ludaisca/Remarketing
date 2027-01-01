@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
-import { api, ErrorApi } from "./api";
+import { type ReactNode, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "./api";
 import { type Producto, productosDe } from "./Datos";
+import { mensajeDe } from "./estado";
 import { fecha, fechaHora, frase, numero, telefono, titulo } from "./formato";
-import { Cajon } from "./piezas";
+import { Renglon, Seccion } from "./historial";
+import { Aviso, EtiquetaTipo } from "./piezas";
 
 interface Detalle {
   contacto: {
@@ -15,78 +19,69 @@ interface Detalle {
   totalSeguimientos: number;
 }
 
-export function Ficha({ id, alCerrar }: { id: string; alCerrar: () => void }) {
+const Hecho = ({ nombre, children }: { nombre: string; children: ReactNode }) => <div className="min-w-0"><dt className="text-xs text-muted-foreground">{nombre}</dt><dd className="wrap-break-word">{children}</dd></div>;
+const unir = (...t: (string | null | undefined)[]) => t.filter((x) => x && x !== "—").join(" · ");
+
+/** Todo lo que se descargó de un contacto. */
+export function Ficha({ id }: { id: string }) {
   const [d, setD] = useState<Detalle>();
   const [error, setError] = useState("");
 
   useEffect(() => {
     const corte = new AbortController();
+    setError("");
     api<Detalle>(`/datos/contacto/${encodeURIComponent(id)}`, { senal: corte.signal }).then(setD, (x: unknown) => {
-      if (!corte.signal.aborted) setError(x instanceof ErrorApi ? x.message : "No se pudo abrir el contacto.");
+      if (!corte.signal.aborted) setError(mensajeDe(x, "No se pudo abrir el contacto."));
     });
     return () => corte.abort();
   }, [id]);
 
-  const c = d?.contacto;
+  if (error) return <Aviso tono="error">{error}</Aviso>;
+  if (!d || d.contacto.id !== id) return <div className="grid gap-4" role="status" aria-label="Cargando"><Skeleton className="h-36 rounded-xl" /><Skeleton className="h-20" /><Skeleton className="h-20" /></div>;
+  const c = d.contacto;
   return (
-    <Cajon titulo={c ? titulo(c.nombre) : error ? "Contacto" : "Cargando…"} alCerrar={alCerrar}>
-      {error && <p className="aviso error" role="alert">{error}</p>}
-      {c && d && (
-        <>
-          {c.ausente && <p className="aviso ojo">Este contacto ya no aparece en Limenka.</p>}
-          <dl className="hechos">
-            <div><dt>Teléfono</dt><dd>{telefono(c.telefono)}</dd></div>
-            {c.telefono_alterno && <div><dt>Alterno</dt><dd>{telefono(c.telefono_alterno)}</dd></div>}
-            <div><dt>Tipo</dt><dd>{c.es_cliente ? "Cliente" : c.es_oportunidad ? "Oportunidad" : "Lead"}</dd></div>
-            <div><dt>Fase</dt><dd>{frase(c.fase)}</dd></div>
-            <div><dt>Categoría</dt><dd>{frase(c.categoria)}</dd></div>
-            <div><dt>Perfil</dt><dd>{frase(c.perfil)}</dd></div>
-            <div><dt>Esfera</dt><dd>{titulo(c.esfera)}</dd></div>
-            <div><dt>Ejecutivo</dt><dd>{titulo(c.ejecutivo)}</dd></div>
-            <div><dt>Alta</dt><dd>{fecha(c.creado_en)}</dd></div>
-          </dl>
+    <>
+      {c.ausente && <Aviso tono="ojo">Este contacto ya no aparece en Limenka.</Aviso>}
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
+        {c.telefono_alterno && <Hecho nombre="Teléfono alterno"><span className="tabular-nums">{telefono(c.telefono_alterno)}</span></Hecho>}
+        <Hecho nombre="Tipo"><EtiquetaTipo tipo={c.es_cliente ? "cliente" : c.es_oportunidad ? "oportunidad" : "lead"} /></Hecho>
+        <Hecho nombre="Fase">{frase(c.fase)}</Hecho>
+        <Hecho nombre="Categoría">{frase(c.categoria)}</Hecho>
+        <Hecho nombre="Perfil">{frase(c.perfil)}</Hecho>
+        <Hecho nombre="Ejecutivo">{titulo(c.ejecutivo)}</Hecho>
+        <Hecho nombre="Esfera">{titulo(c.esfera)}</Hecho>
+        <Hecho nombre="Alta">{fecha(c.creado_en)}</Hecho>
+      </dl>
 
-          <h3>Cotizaciones</h3>
-          {d.cotizaciones.length === 0 ? <p className="suave">Ninguna descargada.</p> : (
-            <ul className="renglones">
-              {d.cotizaciones.map((q) => (
-                <li key={q.id}>
-                  <p><strong>{q.folio ?? "Sin folio"}</strong> <span className="suave">{fecha(q.fecha)}, {q.descartada ? "descartada" : q.cerrada ? "cerrada" : "abierta"}{q.fase ? `, ${frase(q.fase).toLowerCase()}` : ""}</span></p>
-                  <p>{productosDe(q.productos) || "Sin productos"}</p>
-                </li>
-              ))}
-            </ul>
-          )}
+      <Seccion titulo="Cotizaciones" cuenta={d.cotizaciones.length} vacio="Ninguna descargada.">
+        {d.cotizaciones.map((q) => (
+          <Renglon key={q.id} titulo={q.folio ?? "Sin folio"} lado={fecha(q.fecha)}>
+            <p>{productosDe(q.productos) || "Sin productos"}</p>
+            <p className="text-muted-foreground">{unir(q.descartada ? "Descartada" : q.cerrada ? "Cerrada" : "Abierta", frase(q.fase))}</p>
+          </Renglon>
+        ))}
+      </Seccion>
 
-          <h3>Pedidos</h3>
-          {d.pedidos.length === 0 ? <p className="suave">Ninguno descargado.</p> : (
-            <ul className="renglones">
-              {d.pedidos.map((p) => (
-                <li key={p.id}>
-                  <p><strong>{p.folio ?? "Sin folio"}</strong> <span className="suave">{fecha(p.creado_en)}{p.es_demo ? ", demo" : ""}</span></p>
-                  <p>{frase(p.estatus)}{p.estatus_salida ? `, ${p.estatus_salida.toLowerCase()}` : ""}. {p.categorias.map(frase).join(", ")}</p>
-                </li>
-              ))}
-            </ul>
-          )}
+      <Seccion titulo="Pedidos" cuenta={d.pedidos.length} vacio="Ninguno descargado.">
+        {d.pedidos.map((p) => (
+          <Renglon key={p.id} titulo={<>{p.folio ?? "Sin folio"}{p.es_demo && <Badge variant="secondary" className="ml-2">Demo</Badge>}</>} lado={fecha(p.creado_en)}>
+            <p>{p.categorias.map(frase).join(", ") || "Sin categoría"}</p>
+            <p className="text-muted-foreground">{unir(frase(p.estatus), frase(p.estatus_salida))}</p>
+          </Renglon>
+        ))}
+      </Seccion>
 
-          <h3>Seguimientos</h3>
-          {d.seguimientos.length === 0 ? <p className="suave">Ninguno en los periodos descargados.</p> : (
-            <>
-              <ul className="renglones">
-                {d.seguimientos.map((s) => (
-                  <li key={s.id}>
-                    <p><strong>{frase(s.canal)}</strong> <span className="suave">{fechaHora(s.fecha)}, {titulo(s.ejecutivo)}</span></p>
-                    {s.motivo && s.motivo.toLowerCase() !== s.canal?.toLowerCase() && <p className="suave">{s.motivo}</p>}
-                    {s.observaciones && <p className="nota">{s.observaciones}</p>}
-                  </li>
-                ))}
-              </ul>
-              {d.totalSeguimientos > d.seguimientos.length && <p className="suave">Se muestran los {d.seguimientos.length} más recientes de {numero(d.totalSeguimientos)}.</p>}
-            </>
-          )}
-        </>
-      )}
-    </Cajon>
+      <div className="grid grid-cols-1 gap-2">
+        <Seccion titulo="Seguimientos" cuenta={d.totalSeguimientos} vacio="Ninguno en los periodos descargados.">
+          {d.seguimientos.map((s) => (
+            <Renglon key={s.id} titulo={frase(s.canal)} lado={fechaHora(s.fecha)}>
+              {s.observaciones && <p className="whitespace-pre-line wrap-anywhere">{s.observaciones}</p>}
+              <p className="text-muted-foreground">{unir(s.motivo?.toLowerCase() === s.canal?.toLowerCase() ? null : s.motivo, titulo(s.ejecutivo))}</p>
+            </Renglon>
+          ))}
+        </Seccion>
+        {d.totalSeguimientos > d.seguimientos.length && <p className="text-xs text-muted-foreground">Se muestran los {d.seguimientos.length} más recientes de {numero(d.totalSeguimientos)}.</p>}
+      </div>
+    </>
   );
 }

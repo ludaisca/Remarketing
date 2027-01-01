@@ -1,111 +1,135 @@
 import { type FormEvent, useState } from "react";
-import { type Ajustes, api, type EstadoSeleccion, ErrorApi } from "./api";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { type Ajustes, api } from "./api";
+import { mensajeDe, useEstado } from "./estado";
+import { Aviso, Elegir, Pagina } from "./piezas";
+import { Avisos } from "./Seleccion";
 
-const RESPETAR: [string, string][] = [["", "Siempre"], ["24", "Por 24 meses"], ["12", "Por 12 meses"], ["6", "Por 6 meses"], ["0", "No tomarlo en cuenta"]];
-const ANTIGUOS: [string, string][] = [["", "En su turno, como la metodología"], ["12", "Al final, si tienen más de 12 meses"], ["24", "Al final, si tienen más de 24 meses"], ["36", "Al final, si tienen más de 36 meses"]];
-const aTexto = (n: number | null) => (n === null ? "" : String(n));
-const aNumero = (t: FormDataEntryValue | null) => (t === null || t === "" ? null : Number(t));
+// "no" es el valor nulo: la regla se respeta siempre, o los leads antiguos no se separan.
+const RESPETAR: [string, string][] = [["no", "Siempre"], ["24", "Por 24 meses"], ["12", "Por 12 meses"], ["6", "Por 6 meses"], ["0", "No tomarlo en cuenta"]];
+const ANTIGUOS: [string, string][] = [["no", "En su turno, como la metodología"], ["12", "Al final, si tienen más de 12 meses"], ["24", "Al final, si tienen más de 24 meses"], ["36", "Al final, si tienen más de 36 meses"]];
+const FIJAS: [string, string[]][] = [
+  ["Teléfono", [
+    "Es la única llave: junta los registros de todas las esferas. El nombre no se usa.",
+    "Se quita 52 o 521 y quedan 10 dígitos. Si el principal no sirve, se usa el alterno.",
+    "Quedan fuera los que no existen y los inventados, como 5555555555 o 5512345678.",
+  ]],
+  ["Espera sin seguimiento de una persona", [
+    "Leads y oportunidades, 30 días. Clientes, 90 días.",
+    "Una plantilla del ejecutivo detiene 15 días.",
+    "Un registro o una cotización nueva detiene 30 días. Si es cliente y nunca tuvo seguimiento, 90.",
+    "Los avisos automáticos de Limenka no cuentan, aunque digan “Seguimiento automático”.",
+  ]],
+  ["Exclusiones", [
+    "Pidió no ser contactado, respondió BAJA o bloqueó al ejecutivo: para siempre.",
+    "No es del ramo, según su perfil o una nota. Quien cotizó después sí entra.",
+    "Lead en fase Inactivo.",
+    "Pedido o demo en curso, y compras o demos de los últimos 90 días.",
+    "Equipo que no está en el plan.",
+  ]],
+  ["Orden", [
+    "Oportunidades, clientes y leads de prioridad 1; después, lo mismo en prioridad 2.",
+    "Dentro de cada grupo, primero lo más reciente. Los montos cotizados no se usan.",
+  ]],
+];
 
-export function Reglas({ estado, alGuardar }: { estado: EstadoSeleccion; alGuardar: () => Promise<void> }) {
-  const a = estado.ajustes;
+const aTexto = (n: number | null) => (n === null ? "no" : String(n));
+const aNumero = (t: string) => (t === "no" ? null : Number(t));
+const igual = (a: Ajustes, b: Ajustes) =>
+  a.por_dia === b.por_dia && a.meses_ya_compro === b.meses_ya_compro && a.meses_no_interesa === b.meses_no_interesa && a.meses_lead_viejo === b.meses_lead_viejo
+  && a.enfoque.length === b.enfoque.length && a.enfoque.every((f) => b.enfoque.includes(f));
+
+export function Reglas() {
+  const { seleccion, refrescarSeleccion } = useEstado();
+  const { ajustes, familias } = seleccion!;
+  const [v, setV] = useState(ajustes);
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
-  const [listo, setListo] = useState(false);
+  const cambiar = (c: Partial<Ajustes>) => setV({ ...v, ...c });
+  const sinCambios = igual(v, ajustes);
 
-  async function guardar(e: FormEvent<HTMLFormElement>) {
+  async function guardar(e: FormEvent) {
     e.preventDefault();
-    const d = new FormData(e.currentTarget);
     setGuardando(true);
     setError("");
-    setListo(false);
     try {
-      const cuerpo: Ajustes = {
-        por_dia: Number(d.get("por_dia")), meses_ya_compro: aNumero(d.get("ya_compro")), meses_no_interesa: aNumero(d.get("no_interesa")),
-        meses_lead_viejo: aNumero(d.get("lead_viejo")), enfoque: d.getAll("enfoque").map(String),
-      };
-      await api("/seleccion/ajustes", { metodo: "PUT", cuerpo });
-      await alGuardar();
-      setListo(true);
+      await api("/seleccion/ajustes", { metodo: "PUT", cuerpo: v });
+      await refrescarSeleccion();
+      toast.success("Reglas guardadas. La lista se está recalculando.");
     } catch (x) {
-      setError(x instanceof ErrorApi ? x.message : "No se pudo guardar.");
+      setError(mensajeDe(x, "No se pudo guardar."));
     } finally {
       setGuardando(false);
     }
   }
 
-  const elegir = (nombre: string, etiqueta: string, valor: number | null, valores: [string, string][]) => {
-    const v = aTexto(valor);
+  const meses = (clave: "meses_ya_compro" | "meses_no_interesa" | "meses_lead_viejo", etiqueta: string, valores: [string, string][], ayuda?: string) => {
+    const valor = aTexto(v[clave]);
     return (
-      <label className="campo">
-        <span>{etiqueta}</span>
-        <select name={nombre} defaultValue={v}>
-          {!valores.some(([x]) => x === v) && <option value={v}>{v} meses</option>}
-          {valores.map(([x, t]) => <option key={x} value={x}>{t}</option>)}
-        </select>
-      </label>
+      <Field>
+        <FieldLabel htmlFor={clave}>{etiqueta}</FieldLabel>
+        <Elegir id={clave} valor={valor} valores={valores.some(([x]) => x === valor) ? valores : [[valor, `${valor} meses`], ...valores]} alCambiar={(x) => cambiar({ [clave]: aNumero(x) })} />
+        {ayuda && <FieldDescription>{ayuda}</FieldDescription>}
+      </Field>
     );
   };
 
   return (
-    <div className="mitades">
-      <section aria-labelledby="t-ajustes">
-        <h1 id="t-ajustes">Lo que puedes cambiar</h1>
-        <form className="ajustes" onSubmit={(e) => void guardar(e)} onChange={() => setListo(false)}>
-          <label className="campo">
-            <span>Teléfonos por día hábil</span>
-            <input name="por_dia" type="number" min={50} max={5000} required defaultValue={a.por_dia} />
-          </label>
-          {elegir("ya_compro", "Excluir a quien dijo que ya compró", a.meses_ya_compro, RESPETAR)}
-          {elegir("no_interesa", "Excluir a quien dijo que no le interesa", a.meses_no_interesa, RESPETAR)}
-          <p className="suave">En los dos casos, quien volvió a cotizar o a registrarse después sí entra.</p>
-          {elegir("lead_viejo", "Leads antiguos", a.meses_lead_viejo, ANTIGUOS)}
-          <p className="suave">Si los leads antiguos van al final, las oportunidades de prioridad 2 (colposcopio, electrocirugía, monitor y electrocardiógrafo) salen antes que ellos.</p>
-          <fieldset>
-            <legend>Equipos que salen primero</legend>
-            <div className="opciones">
-              {estado.familias.map((f) => (
-                <label key={f} className="casilla"><input type="checkbox" name="enfoque" value={f} defaultChecked={a.enfoque.includes(f)} /><span>{f}</span></label>
-              ))}
-            </div>
-            <p className="suave">Cambia el orden, no el total del día. Las demás reglas se respetan igual.</p>
-          </fieldset>
-          {error && <p className="aviso error" role="alert">{error}</p>}
-          <div className="acciones">
-            <button className="boton principal" disabled={guardando}>{guardando ? "Guardando…" : "Guardar y recalcular"}</button>
-            {listo && <span className="estado bien" role="status">Guardado</span>}
-          </div>
-        </form>
-      </section>
-
-      <section aria-labelledby="t-fijas" className="fijas">
-        <h2 id="t-fijas">Reglas fijas de la metodología</h2>
-        <h3>Teléfono</h3>
-        <ul>
-          <li>Es la única llave: junta los registros de todas las esferas. El nombre no se usa.</li>
-          <li>Se quita 52 o 521 y quedan 10 dígitos. Si el principal no sirve, se usa el alterno.</li>
-          <li>Quedan fuera los que no existen y los inventados, como 5555555555 o 5512345678.</li>
-        </ul>
-        <h3>Espera sin seguimiento de una persona</h3>
-        <ul>
-          <li>Leads y oportunidades, 30 días. Clientes, 90 días.</li>
-          <li>Una plantilla del ejecutivo detiene 15 días.</li>
-          <li>Un registro o una cotización nueva detiene 30 días. Si es cliente y nunca tuvo seguimiento, 90.</li>
-          <li>Los avisos automáticos de Limenka no cuentan, aunque digan “Seguimiento automático”.</li>
-        </ul>
-        <h3>Exclusiones</h3>
-        <ul>
-          <li>Pidió no ser contactado, respondió BAJA o bloqueó al ejecutivo: para siempre.</li>
-          <li>No es del ramo, según su perfil o una nota. Quien cotizó después sí entra.</li>
-          <li>Lead en fase Inactivo.</li>
-          <li>Pedido o demo en curso, y compras o demos de los últimos 90 días.</li>
-          <li>Equipo que no está en el plan.</li>
-        </ul>
-        <h3>Orden</h3>
-        <ul>
-          <li>Oportunidades, clientes y leads de prioridad 1; después, lo mismo en prioridad 2.</li>
-          <li>Dentro de cada grupo, primero lo más reciente. Los montos cotizados no se usan.</li>
-        </ul>
-      </section>
-    </div>
+    <Pagina titulo="Reglas">
+      <Avisos />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card>
+          <form className="contents" onSubmit={(e) => void guardar(e)}>
+            <CardHeader>
+              <CardTitle><h2>Lo que puedes cambiar</h2></CardTitle>
+              <CardDescription>Al guardar, la lista se vuelve a calcular.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="por_dia">Teléfonos por día hábil</FieldLabel>
+                  <Input id="por_dia" type="number" min={50} max={5000} required value={v.por_dia || ""} onChange={(e) => cambiar({ por_dia: Number(e.target.value) })} />
+                </Field>
+                {meses("meses_ya_compro", "Excluir a quien dijo que ya compró", RESPETAR)}
+                {meses("meses_no_interesa", "Excluir a quien dijo que no le interesa", RESPETAR, "En los dos casos, quien volvió a cotizar o a registrarse después sí entra.")}
+                {meses("meses_lead_viejo", "Leads antiguos", ANTIGUOS, "Si van al final, las oportunidades de prioridad 2 (colposcopio, electrocirugía, monitor y electrocardiógrafo) salen antes que ellos.")}
+                <FieldSet>
+                  <FieldLegend variant="label">Equipos que salen primero</FieldLegend>
+                  <ToggleGroup multiple variant="outline" size="sm" className="w-full flex-wrap" value={v.enfoque} onValueChange={(x) => cambiar({ enfoque: familias.filter((f) => x.includes(f)) })}>
+                    {familias.map((f) => <ToggleGroupItem key={f} value={f} className="aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">{f}</ToggleGroupItem>)}
+                  </ToggleGroup>
+                  <FieldDescription>Cambia el orden, no el total del día. Las demás reglas se respetan igual.</FieldDescription>
+                </FieldSet>
+                {error && <Aviso tono="error">{error}</Aviso>}
+              </FieldGroup>
+            </CardContent>
+            <CardFooter className="gap-2">
+              <Button type="submit" disabled={guardando || sinCambios}>{guardando && <Spinner data-icon="inline-start" />}{guardando ? "Guardando…" : "Guardar y recalcular"}</Button>
+              {!sinCambios && !guardando && <Button type="button" variant="ghost" onClick={() => setV(ajustes)}>Descartar cambios</Button>}
+            </CardFooter>
+          </form>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle><h2>Reglas fijas de la metodología</h2></CardTitle>
+            <CardDescription>Se aplican siempre y no se cambian desde aquí.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5">
+            {FIJAS.map(([titulo, reglas]) => (
+              <section key={titulo} className="grid gap-1.5">
+                <h3 className="font-medium">{titulo}</h3>
+                <ul className="grid list-disc gap-1 pl-4 text-muted-foreground marker:text-border">{reglas.map((x) => <li key={x}>{x}</li>)}</ul>
+              </section>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </Pagina>
   );
 }

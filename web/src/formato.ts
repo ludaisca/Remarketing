@@ -9,9 +9,22 @@ const MES = new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", month: "long", y
 export const numero = (n: number) => N.format(n);
 export const compacto = (n: number) => (n < 1000 ? N.format(n) : COMPACTO.format(n).replace(/\s/g, ""));
 export const fecha = (iso: string | null) => (iso ? DIA.format(new Date(iso)) : "—");
-export const fechaHora = (iso: string | null) => (iso ? DIA_HORA.format(new Date(iso)) : "—");
+const ANIO = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, year: "numeric" });
+/** El año solo se escribe si no es el actual: "31 dic, 17:55" o "31 dic 2024, 17:55". */
+export function fechaHora(iso: string | null): string {
+  if (!iso) return "—";
+  const f = new Date(iso);
+  const anio = ANIO.format(f);
+  return anio === ANIO.format(new Date()) ? DIA_HORA.format(f) : DIA_HORA.format(f).replace(",", ` ${anio},`);
+}
 /** Un día de calendario ("2026-12-30"), sin zona horaria. */
 export const diaCalendario = (dia: string) => CALENDARIO.format(new Date(`${dia}T00:00:00Z`));
+/** "1 dic – 31 dic 2026"; el primer año solo se escribe si es otro. */
+export function periodo(desde: string, hasta: string): string {
+  if (desde === hasta) return diaCalendario(desde);
+  const inicio = diaCalendario(desde);
+  return `${desde.slice(0, 4) === hasta.slice(0, 4) ? inicio.slice(0, -5) : inicio} – ${diaCalendario(hasta)}`;
+}
 export const nombreMes = (mes: string) => {
   const t = MES.format(new Date(`${mes}-01T00:00:00Z`));
   return t.charAt(0).toUpperCase() + t.slice(1);
@@ -37,12 +50,16 @@ export function telefono(t: string | null): string {
   return /^(55|56|33|81)/.test(d) ? `${d.slice(0, 2)} ${d.slice(2, 6)} ${d.slice(6)}` : `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`;
 }
 
-/** Limenka guarda nombres y esferas en minúsculas o mayúsculas sin orden. */
+const MENORES = new Set(["de", "del", "la", "las", "los", "y", "e", "en"]);
+
+/** Limenka guarda nombres y esferas mezclando mayúsculas y minúsculas. Una palabra con las dos, como "McAllister", se respeta. */
 export function titulo(t: string | null | undefined): string {
-  if (!t) return "—";
-  const limpio = t.replace(/\s+/g, " ").trim();
-  if (limpio !== limpio.toLowerCase() && limpio !== limpio.toUpperCase()) return limpio;
-  return limpio.toLowerCase().replace(/(^|[\s(/.-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+  const palabras = (t ?? "").split(/\s+/).filter(Boolean).map((p, i) => {
+    const baja = p.toLowerCase();
+    if (i > 0 && MENORES.has(baja)) return baja;
+    return p === baja || p === p.toUpperCase() ? baja.replace(/(^|[(/.-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()) : p;
+  });
+  return palabras.join(" ") || "—";
 }
 export const frase = (t: string | null | undefined): string => {
   if (!t) return "—";

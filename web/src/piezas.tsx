@@ -1,38 +1,139 @@
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CircleAlertIcon, CirclePlusIcon, SearchIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import type { Tipo } from "./api";
 import { numero } from "./formato";
+import { TIPOS } from "./reglas-texto";
+import { useTituloDePagina } from "./ruta";
 
-/** Panel lateral. Se cierra con Escape, con el botón o al tocar fuera. */
-export function Cajon({ titulo, alCerrar, children }: { titulo: string; alCerrar: () => void; children: ReactNode }) {
-  const dialogo = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const e = dialogo.current!;
-    if (!e.open) e.showModal();
-  }, []);
+/** `fija` llena la ventana y deja que solo la tabla se desplace (en el teléfono se desplaza la página). */
+export function Pagina({ titulo, acciones, fija, children }: { titulo: string; acciones?: ReactNode; fija?: boolean; children: ReactNode }) {
+  useTituloDePagina(titulo);
   return (
-    <dialog ref={dialogo} className="ficha" aria-labelledby="t-cajon" onClose={alCerrar} onClick={(e) => { if (e.target === dialogo.current) dialogo.current.close(); }}>
-      <div className="ficha-cuerpo">
-        <header>
-          <h2 id="t-cajon">{titulo}</h2>
-          <button className="boton callado" onClick={() => dialogo.current?.close()}>Cerrar</button>
-        </header>
-        {children}
-      </div>
-    </dialog>
+    <div className={cn("flex min-w-0 flex-1 flex-col", fija && "md:h-svh md:flex-none")}>
+      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
+        <SidebarTrigger className="-ml-1" />
+        <Separator orientation="vertical" className="mr-1 h-4! self-center!" />
+        <h1 className="truncate font-heading font-medium">{titulo}</h1>
+        {acciones && <div className="ml-auto flex items-center gap-2">{acciones}</div>}
+      </header>
+      <div className={cn("flex min-h-0 flex-1 flex-col gap-4 p-4", !fija && "mx-auto w-full max-w-6xl gap-6 md:p-6")}>{children}</div>
+    </div>
   );
+}
+
+export function Aviso({ tono, children, accion }: { tono: "error" | "ojo"; children: ReactNode; accion?: ReactNode }) {
+  const Icono = tono === "error" ? CircleAlertIcon : TriangleAlertIcon;
+  return (
+    <Alert variant={tono === "error" ? "destructive" : "default"} role={tono === "error" ? "alert" : "status"} className={cn(tono === "ojo" && "border-warning/30 bg-warning/5")}>
+      <Icono className={cn(tono === "ojo" && "text-warning!")} />
+      <AlertDescription className={cn(tono === "ojo" && "text-foreground")}>{children}</AlertDescription>
+      {accion && <div className="col-start-2 mt-1.5">{accion}</div>}
+    </Alert>
+  );
+}
+
+export function Vacio({ icono, titulo, children, accion, className }: { icono: ReactNode; titulo: string; children?: ReactNode; accion?: ReactNode; className?: string }) {
+  return (
+    <Empty className={className}>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">{icono}</EmptyMedia>
+        <EmptyTitle>{titulo}</EmptyTitle>
+        {children && <EmptyDescription>{children}</EmptyDescription>}
+      </EmptyHeader>
+      {accion && <EmptyContent>{accion}</EmptyContent>}
+    </Empty>
+  );
+}
+
+const PUNTO: Record<Tipo, string> = { oportunidad: "bg-primary", cliente: "bg-success", lead: "bg-muted-foreground/50" };
+export function EtiquetaTipo({ tipo }: { tipo: Tipo }) {
+  return (
+    <Badge variant="outline" className="font-normal">
+      <span aria-hidden className={cn("size-1.5 rounded-full", PUNTO[tipo])} />
+      {TIPOS[tipo]}
+    </Badge>
+  );
+}
+
+export function Confirmar({ abierto, titulo, children, accion, peligro, alConfirmar, alCerrar }: {
+  abierto: boolean; titulo: string; children: ReactNode; accion: string; peligro?: boolean; alConfirmar: () => void; alCerrar: () => void;
+}) {
+  return (
+    <AlertDialog open={abierto} onOpenChange={(a) => !a && alCerrar()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{titulo}</AlertDialogTitle>
+          <AlertDialogDescription>{children}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Volver</AlertDialogCancel>
+          <AlertDialogAction variant={peligro ? "destructive" : "default"} onClick={() => { alConfirmar(); alCerrar(); }}>{accion}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** Panel lateral con el detalle de un renglón. Las flechas pasan al renglón anterior o siguiente. */
+export function Cajon({ abierto, titulo, bajada, alCerrar, anterior, siguiente, children }: {
+  abierto: boolean; titulo: string; bajada: ReactNode; alCerrar: () => void; anterior?: (() => void) | undefined; siguiente?: (() => void) | undefined; children: ReactNode;
+}) {
+  const cuerpo = useRef<HTMLDivElement>(null);
+  return (
+    <Sheet open={abierto} onOpenChange={(a) => !a && alCerrar()}>
+      <SheetContent showCloseButton={false} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        <SheetHeader className="flex-row items-start gap-3 border-b">
+          <div className="min-w-0 flex-1">
+            <SheetTitle className="truncate">{titulo}</SheetTitle>
+            <SheetDescription className="tabular-nums" render={<div />}>{bajada}</SheetDescription>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button variant="ghost" size="icon-sm" aria-label="Anterior" title="Anterior" disabled={!anterior} onClick={() => { anterior?.(); cuerpo.current?.scrollTo({ top: 0 }); }}><ChevronUpIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Siguiente" title="Siguiente" disabled={!siguiente} onClick={() => { siguiente?.(); cuerpo.current?.scrollTo({ top: 0 }); }}><ChevronDownIcon /></Button>
+            <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Cerrar" title="Cerrar" />}><XIcon /></SheetClose>
+          </div>
+        </SheetHeader>
+        <div ref={cuerpo} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">{children}</div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** El último valor que no fue indefinido: deja el contenido en su lugar mientras un panel se cierra. */
+export function useUltimo<T>(valor: T | undefined): T | undefined {
+  const r = useRef(valor);
+  if (valor !== undefined) r.current = valor;
+  return r.current;
 }
 
 export function Paginas({ total, pagina, porPagina, alCambiar }: { total: number; pagina: number; porPagina: number; alCambiar: (p: number) => void }) {
   const paginas = Math.max(1, Math.ceil(total / porPagina));
   if (total === 0) return null;
+  const primero = (pagina - 1) * porPagina + 1;
   return (
-    <div className="paginas">
-      <span>{numero(total)} {total === 1 ? "registro" : "registros"}</span>
-      <div>
-        <button className="boton" disabled={pagina <= 1} onClick={() => alCambiar(pagina - 1)}>Anterior</button>
+    <nav aria-label="Páginas" className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums">
+      <span>{numero(Math.min(primero, total))}–{numero(Math.min(pagina * porPagina, total))} de {numero(total)}</span>
+      <div className="flex items-center gap-2">
         <span>Página {numero(pagina)} de {numero(paginas)}</span>
-        <button className="boton" disabled={pagina >= paginas} onClick={() => alCambiar(pagina + 1)}>Siguiente</button>
+        <Button variant="outline" size="icon" aria-label="Página anterior" disabled={pagina <= 1} onClick={() => alCambiar(pagina - 1)}><ChevronLeftIcon /></Button>
+        <Button variant="outline" size="icon" aria-label="Página siguiente" disabled={pagina >= paginas} onClick={() => alCambiar(pagina + 1)}><ChevronRightIcon /></Button>
       </div>
-    </div>
+    </nav>
   );
 }
 
@@ -61,9 +162,71 @@ export function Buscador({ valor, pista, alCambiar }: { valor: string; pista: st
   }, [texto]);
 
   return (
-    <label className="campo buscador">
-      <span>Buscar</span>
-      <input type="search" value={texto} placeholder={pista} maxLength={100} onChange={(e) => setTexto(e.target.value)} />
-    </label>
+    <InputGroup className="w-full sm:w-64">
+      <InputGroupAddon><SearchIcon /></InputGroupAddon>
+      <InputGroupInput aria-label={`Buscar por ${pista.toLowerCase()}`} value={texto} placeholder={pista} maxLength={100} onChange={(e) => setTexto(e.target.value)} />
+      {texto && (
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton size="icon-xs" aria-label="Borrar la búsqueda" onClick={() => setTexto("")}><XIcon /></InputGroupButton>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
+  );
+}
+
+const sinAcentos = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** El botón de un filtro: punteado cuando no hay nada elegido, con el valor cuando sí. */
+export function BotonFiltro({ titulo, elegido }: { titulo: string; elegido: string | undefined }) {
+  return (
+    <PopoverTrigger render={<Button variant="outline" aria-label={elegido ? `${titulo}: ${elegido}` : `Filtrar por ${titulo.toLowerCase()}`} className={cn(!elegido && "border-dashed")} />}>
+      {!elegido && <CirclePlusIcon data-icon="inline-start" className="text-muted-foreground" />}
+      {titulo}
+      {elegido && (
+        <>
+          <Separator orientation="vertical" className="h-4! self-center!" />
+          <span className="max-w-44 truncate font-normal text-primary">{elegido}</span>
+        </>
+      )}
+    </PopoverTrigger>
+  );
+}
+
+export function Filtro({ titulo, todos, valor, valores, alElegir }: { titulo: string; todos: string; valor: string; valores: [valor: string, texto: string][]; alElegir: (v: string | null) => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const elegir = (v: string | null) => {
+    setAbierto(false);
+    alElegir(v);
+  };
+  return (
+    <Popover open={abierto} onOpenChange={setAbierto}>
+      <BotonFiltro titulo={titulo} elegido={valor ? (valores.find(([v]) => v === valor)?.[1] ?? valor) : undefined} />
+      <PopoverContent align="start" className="w-64 p-0">
+        <Command filter={(v, busqueda, claves) => (sinAcentos(claves?.[0] ?? v).includes(sinAcentos(busqueda)) ? 1 : 0)}>
+          {valores.length > 8 && <CommandInput placeholder={titulo} />}
+          <CommandList>
+            <CommandEmpty>Sin resultados.</CommandEmpty>
+            <CommandGroup>
+              <CommandItem value="·todos" keywords={[todos]} data-checked={!valor} onSelect={() => elegir(null)}>{todos}</CommandItem>
+              {valores.map(([v, t]) => (
+                <CommandItem key={v} value={v} keywords={[t]} data-checked={v === valor} onSelect={() => elegir(v)}><span className="truncate">{t}</span></CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Lista corta dentro de un formulario. */
+export function Elegir({ id, valor, valores, alCambiar }: { id: string; valor: string; valores: [valor: string, texto: string][]; alCambiar: (v: string) => void }) {
+  return (
+    <Select items={valores.map(([value, label]) => ({ value, label }))} value={valor} onValueChange={(v) => v !== null && alCambiar(v)}>
+      <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        <SelectGroup>{valores.map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectGroup>
+      </SelectContent>
+    </Select>
   );
 }

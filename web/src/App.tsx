@@ -1,13 +1,22 @@
-import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useState } from "react";
-import { api, ErrorApi, SESION_TERMINADA } from "./api";
+import { type FormEvent, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Toaster } from "@/components/ui/sonner";
+import { Spinner } from "@/components/ui/spinner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Armazon, Marca } from "./Armazon";
+import { api, SESION_TERMINADA } from "./api";
 import { Datos } from "./Datos";
 import { Descargas } from "./Descargas";
-import { ir, useRuta } from "./ruta";
+import { mensajeDe, ProveedorDeEstado } from "./estado";
+import { Aviso } from "./piezas";
+import { useRuta, useTituloDePagina } from "./ruta";
 import { Seleccion } from "./Seleccion";
 
 export function App() {
   const [sesion, setSesion] = useState<"revisando" | "activa" | "cerrada">("revisando");
-  const { camino } = useRuta();
 
   useEffect(() => {
     api<{ activa: boolean }>("/sesion").then((s) => setSesion(s.activa ? "activa" : "cerrada"), () => setSesion("cerrada"));
@@ -17,48 +26,25 @@ export function App() {
   }, []);
 
   if (sesion === "revisando") return null;
-  if (sesion === "cerrada") return <Entrar alEntrar={() => setSesion("activa")} />;
-
-  const seccion = camino.startsWith("/datos") ? "datos" : camino.startsWith("/seleccion") ? "seleccion" : "descarga";
   return (
-    <>
-      <header className="barra">
-        <span className="marca">Remarketing</span>
-        <nav aria-label="Secciones">
-          <Enlace a="/" actual={seccion === "descarga"}>Descarga</Enlace>
-          <Enlace a="/datos/contactos" actual={seccion === "datos"}>Datos</Enlace>
-          <Enlace a="/seleccion" actual={seccion === "seleccion"}>Selección</Enlace>
-        </nav>
-        <button
-          className="boton callado"
-          onClick={() => void api("/sesion", { metodo: "DELETE" }).then(() => setSesion("cerrada"), () => {})}
-        >
-          Salir
-        </button>
-      </header>
-      <main>{seccion === "datos" ? <Datos /> : seccion === "seleccion" ? <Seleccion /> : <Descargas />}</main>
-    </>
+    <TooltipProvider>
+      {sesion === "cerrada" ? <Entrar alEntrar={() => setSesion("activa")} /> : (
+        <ProveedorDeEstado>
+          <Armazon alSalir={() => void api("/sesion", { metodo: "DELETE" }).then(() => setSesion("cerrada"), () => {})}><Pantalla /></Armazon>
+        </ProveedorDeEstado>
+      )}
+      <Toaster position="bottom-center" />
+    </TooltipProvider>
   );
 }
 
-export function Enlace({ a, actual, children, className }: { a: string; actual?: boolean; children: ReactNode; className?: string }) {
-  return (
-    <a
-      href={a}
-      className={className}
-      aria-current={actual ? "page" : undefined}
-      onClick={(e: MouseEvent) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-        e.preventDefault();
-        ir(a);
-      }}
-    >
-      {children}
-    </a>
-  );
+function Pantalla() {
+  const { camino } = useRuta();
+  return camino.startsWith("/datos") ? <Datos /> : camino.startsWith("/descargas") ? <Descargas /> : <Seleccion />;
 }
 
 function Entrar({ alEntrar }: { alEntrar: () => void }) {
+  useTituloDePagina("Entrar");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -71,26 +57,36 @@ function Entrar({ alEntrar }: { alEntrar: () => void }) {
       await api("/sesion", { metodo: "POST", cuerpo: { usuario: d.get("usuario"), clave: d.get("clave") } });
       alEntrar();
     } catch (err) {
-      setError(err instanceof ErrorApi ? err.message : "No se pudo entrar.");
+      setError(mensajeDe(err, "No se pudo entrar."));
       setEnviando(false);
     }
   }
 
   return (
-    <main className="entrar">
-      <form onSubmit={(e) => void enviar(e)}>
-        <h1>Remarketing</h1>
-        <label className="campo">
-          <span>Usuario</span>
-          <input name="usuario" autoComplete="username" autoCapitalize="none" required autoFocus />
-        </label>
-        <label className="campo">
-          <span>Contraseña</span>
-          <input name="clave" type="password" autoComplete="current-password" required />
-        </label>
-        {error && <p className="aviso error" role="alert">{error}</p>}
-        <button className="boton principal" disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</button>
-      </form>
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar p-6">
+      <Marca />
+      <Card className="w-full max-w-sm">
+        <CardHeader className="text-center">
+          <CardTitle className="text-lg"><h1>Entra a Remarketing</h1></CardTitle>
+          <CardDescription>A quién escribirle por WhatsApp, según los datos de Limenka.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={(e) => void enviar(e)}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="usuario">Usuario</FieldLabel>
+                <Input id="usuario" name="usuario" autoComplete="username" autoCapitalize="none" required autoFocus />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="clave">Contraseña</FieldLabel>
+                <Input id="clave" name="clave" type="password" autoComplete="current-password" required />
+              </Field>
+              {error && <Aviso tono="error">{error}</Aviso>}
+              <Button type="submit" size="lg" disabled={enviando}>{enviando && <Spinner data-icon="inline-start" />}{enviando ? "Entrando…" : "Entrar"}</Button>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
     </main>
   );
 }

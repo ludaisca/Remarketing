@@ -1,10 +1,16 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { api, ErrorApi } from "./api";
-import { Enlace } from "./App";
+import { DatabaseIcon, SearchXIcon } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
+import { api } from "./api";
+import { mensajeDe, useEstado } from "./estado";
+import { FiltroFechas } from "./fechas";
 import { Ficha } from "./Ficha";
 import { fecha, fechaHora, frase, telefono, titulo } from "./formato";
-import { Buscador, Paginas } from "./piezas";
-import { ir, useRuta } from "./ruta";
+import { Aviso, Buscador, Cajon, EtiquetaTipo, Filtro, Pagina, Paginas, useUltimo, Vacio } from "./piezas";
+import { Enlace, ir, ponerConsulta, useRuta } from "./ruta";
+import { type Columna, Doble, Tabla } from "./Tabla";
 
 export interface Producto { sku: string | null; producto: string | null; cantidad: number | null }
 interface Fila {
@@ -16,85 +22,91 @@ interface Fila {
 }
 interface Respuesta { total: number; pagina: number; porPagina: number; orden: string; dir: "asc" | "desc"; filas: Fila[] }
 
-interface Columna { titulo: string; orden?: string; ver: (f: Fila) => ReactNode; clase?: string }
-type Filtro = { clave: string; titulo: string; valores?: [string, string][]; mostrar?: (v: string) => string };
-interface Vista { titulo: string; buscar: string; fecha?: string; filtros: Filtro[]; columnas: Columna[]; vacio: string }
+type FiltroDe = { clave: string; titulo: string; todos: string; valores?: [string, string][]; mostrar?: (v: string) => string };
+interface Vista { titulo: string; buscar: string; fecha?: string; filtros: FiltroDe[]; columnas: Columna<Fila>[]; resumen?: (f: Fila) => ReactNode; vacio: string }
 
 const lista = (v: string[] | undefined) => (v?.length ? v.map(frase).join(", ") : "—");
-const contacto = (f: Fila) => f.contacto ? titulo(f.contacto) : <span className="suave" title="El contacto no vino en la descarga: se creó antes del periodo o es de una esfera que el token no ve">Sin contacto descargado</span>;
-const ESFERA: Filtro = { clave: "esfera", titulo: "Esfera", mostrar: titulo };
-const EJECUTIVO: Filtro = { clave: "ejecutivo", titulo: "Ejecutivo", mostrar: titulo };
-const FASE: Filtro = { clave: "fase", titulo: "Fase", mostrar: frase };
-const CATEGORIA: Filtro = { clave: "categoria", titulo: "Categoría", mostrar: frase };
-const colEsfera: Columna = { titulo: "Esfera", orden: "esfera", ver: (f) => titulo(f.esfera) };
-const colEjecutivo: Columna = { titulo: "Ejecutivo", orden: "ejecutivo", ver: (f) => titulo(f.ejecutivo) };
+const contacto = (f: Fila) => f.contacto ? titulo(f.contacto) : <span className="text-muted-foreground" title="El contacto no vino en la descarga: se creó antes del periodo o es de una esfera que el token no ve">Sin contacto descargado</span>;
+const ESFERA: FiltroDe = { clave: "esfera", titulo: "Esfera", todos: "Todas las esferas", mostrar: titulo };
+const EJECUTIVO: FiltroDe = { clave: "ejecutivo", titulo: "Ejecutivo", todos: "Todos los ejecutivos", mostrar: titulo };
+const FASE: FiltroDe = { clave: "fase", titulo: "Fase", todos: "Todas las fases", mostrar: frase };
+const CATEGORIA: FiltroDe = { clave: "categoria", titulo: "Categoría", todos: "Todas las categorías", mostrar: frase };
+const colEsfera: Columna<Fila> = { titulo: "Esfera", orden: "esfera", ver: (f) => titulo(f.esfera), desde: "lg", clase: "max-w-36" };
+const colEjecutivo: Columna<Fila> = { titulo: "Ejecutivo", orden: "ejecutivo", ver: (f) => titulo(f.ejecutivo), desde: "md", clase: "max-w-40" };
+const estadoDe = (f: Fila) => (f.descartada ? "Descartada" : f.cerrada ? "Cerrada" : "Abierta");
 
 export const productosDe = (p: Producto[] | undefined) =>
   (p ?? []).filter((x) => !x.sku?.startsWith("ENVIO")).map((x) => `${(x.cantidad ?? 1) > 1 ? `${x.cantidad} × ` : ""}${x.producto ?? x.sku ?? ""}`).join("; ");
 
 const VISTAS: Record<string, Vista> = {
   contactos: {
-    titulo: "Contactos", buscar: "Nombre o teléfono", fecha: "Alta", vacio: "Ningún contacto coincide con estos filtros.",
-    filtros: [{ clave: "tipo", titulo: "Tipo", valores: [["lead", "Lead"], ["oportunidad", "Oportunidad"], ["cliente", "Cliente"]] }, FASE, CATEGORIA, ESFERA, EJECUTIVO, { clave: "perfil", titulo: "Perfil", mostrar: frase }],
+    titulo: "Contactos", buscar: "Nombre o teléfono", fecha: "Alta", vacio: "Ningún contacto coincide",
+    filtros: [
+      { clave: "tipo", titulo: "Tipo", todos: "Todos los tipos", valores: [["lead", "Lead"], ["oportunidad", "Oportunidad"], ["cliente", "Cliente"]] },
+      FASE, CATEGORIA, ESFERA, EJECUTIVO, { clave: "perfil", titulo: "Perfil", todos: "Todos los perfiles", mostrar: frase },
+    ],
+    resumen: (f) => [f.fase, f.categoria].map(frase).filter((t) => t !== "—").join(", "),
     columnas: [
-      { titulo: "Nombre", orden: "nombre", ver: (f) => titulo(f.nombre), clase: "ancha" },
-      { titulo: "Teléfono", ver: (f) => telefono(f.telefono ?? null), clase: "fija" },
-      { titulo: "Tipo", ver: (f) => (f.es_cliente ? "Cliente" : f.es_oportunidad ? "Oportunidad" : "Lead") },
-      { titulo: "Fase", orden: "fase", ver: (f) => frase(f.fase) },
-      { titulo: "Categoría", orden: "categoria", ver: (f) => frase(f.categoria) },
-      colEsfera, colEjecutivo,
-      { titulo: "Perfil", ver: (f) => frase(f.perfil) },
-      { titulo: "Alta", orden: "fecha", ver: (f) => fecha(f.creado_en ?? null), clase: "fija" },
+      { titulo: "Nombre", orden: "nombre", ver: (f) => <Doble arriba={<span className="font-medium">{titulo(f.nombre)}</span>} abajo={telefono(f.telefono ?? null)} /> },
+      { titulo: "Tipo", ver: (f) => <EtiquetaTipo tipo={f.es_cliente ? "cliente" : f.es_oportunidad ? "oportunidad" : "lead"} />, desde: "sm" },
+      { titulo: "Fase", orden: "fase", ver: (f) => frase(f.fase), desde: "md", clase: "max-w-40" },
+      { titulo: "Categoría", orden: "categoria", ver: (f) => frase(f.categoria), desde: "sm", clase: "max-w-44" },
+      colEjecutivo, colEsfera,
+      { titulo: "Perfil", ver: (f) => frase(f.perfil), desde: "xl", clase: "max-w-36" },
+      { titulo: "Alta", orden: "fecha", ver: (f) => fecha(f.creado_en ?? null), desde: "sm", numero: true },
     ],
   },
   cotizaciones: {
-    titulo: "Cotizaciones", buscar: "Folio, nombre o teléfono", fecha: "Cotizada", vacio: "Ninguna cotización coincide con estos filtros.",
-    filtros: [{ clave: "estatus", titulo: "Estado", valores: [["abierta", "Abierta"], ["cerrada", "Cerrada"], ["descartada", "Descartada"]] }, FASE, CATEGORIA, ESFERA, EJECUTIVO],
+    titulo: "Cotizaciones", buscar: "Folio, nombre o teléfono", fecha: "Cotizada", vacio: "Ninguna cotización coincide",
+    filtros: [{ clave: "estatus", titulo: "Estado", todos: "Todos los estados", valores: [["abierta", "Abierta"], ["cerrada", "Cerrada"], ["descartada", "Descartada"]] }, FASE, CATEGORIA, ESFERA, EJECUTIVO],
+    resumen: (f) => productosDe(f.productos),
     columnas: [
-      { titulo: "Folio", orden: "folio", ver: (f) => f.folio ?? "—", clase: "fija" },
-      { titulo: "Contacto", ver: contacto },
-      { titulo: "Productos", ver: (f) => productosDe(f.productos) || "—", clase: "texto" },
-      { titulo: "Fase", orden: "fase", ver: (f) => frase(f.fase) },
-      { titulo: "Estado", ver: (f) => (f.descartada ? "Descartada" : f.cerrada ? "Cerrada" : "Abierta") },
-      colEsfera, colEjecutivo,
-      { titulo: "Cotizada", orden: "fecha", ver: (f) => fecha(f.fecha ?? null), clase: "fija" },
+      { titulo: "Folio", orden: "folio", ver: (f) => <Doble arriba={<span className="font-medium">{f.folio ?? "Sin folio"}</span>} abajo={contacto(f)} /> },
+      { titulo: "Productos", ver: (f) => <span title={productosDe(f.productos)}>{productosDe(f.productos) || "—"}</span>, desde: "sm", clase: "max-w-64 @6xl/tabla:max-w-80" },
+      { titulo: "Fase", orden: "fase", ver: (f) => frase(f.fase), desde: "md", clase: "max-w-40" },
+      { titulo: "Estado", ver: (f) => <Badge variant={f.descartada || f.cerrada ? "secondary" : "outline"} className="font-normal">{estadoDe(f)}</Badge>, desde: "md" },
+      colEjecutivo, colEsfera,
+      { titulo: "Cotizada", orden: "fecha", ver: (f) => fecha(f.fecha ?? null), desde: "sm", numero: true },
     ],
   },
   seguimientos: {
-    titulo: "Seguimientos", buscar: "Nombre o teléfono", fecha: "Fecha", vacio: "Ningún seguimiento coincide con estos filtros.",
-    filtros: [{ clave: "canal", titulo: "Canal", mostrar: frase }, ESFERA, EJECUTIVO],
+    titulo: "Seguimientos", buscar: "Nombre o teléfono", fecha: "Fecha", vacio: "Ningún seguimiento coincide",
+    filtros: [{ clave: "canal", titulo: "Canal", todos: "Todos los canales", mostrar: frase }, ESFERA, EJECUTIVO],
+    resumen: (f) => [fechaHora(f.fecha ?? null), f.observaciones ?? f.motivo].filter(Boolean).join(" · "),
     columnas: [
-      { titulo: "Fecha", orden: "fecha", ver: (f) => fechaHora(f.fecha ?? null), clase: "fija" },
-      { titulo: "Contacto", ver: contacto },
-      { titulo: "Canal", ver: (f) => frase(f.canal) },
-      { titulo: "Motivo", ver: (f) => f.motivo ?? "—" },
-      { titulo: "Observaciones", ver: (f) => f.observaciones ?? "—", clase: "texto" },
-      { titulo: "Ejecutivo", ver: (f) => titulo(f.ejecutivo) },
-      { titulo: "Esfera", ver: (f) => titulo(f.esfera) },
+      { titulo: "Contacto", ver: (f) => <Doble arriba={<span className="font-medium">{contacto(f)}</span>} abajo={telefono(f.telefono ?? null)} /> },
+      { titulo: "Canal", ver: (f) => frase(f.canal), desde: "lg", clase: "max-w-40" },
+      { titulo: "Observaciones", ver: (f) => <span title={f.observaciones ?? undefined}>{f.observaciones ?? "—"}</span>, desde: "sm", clase: "max-w-64 @5xl/tabla:max-w-80 @6xl/tabla:max-w-md" },
+      { titulo: "Motivo", ver: (f) => f.motivo ?? "—", desde: "xl", clase: "max-w-36" },
+      { titulo: "Ejecutivo", ver: (f) => <Doble arriba={titulo(f.ejecutivo)} abajo={titulo(f.esfera)} />, desde: "md", clase: "max-w-40" },
+      { titulo: "Fecha", orden: "fecha", ver: (f) => fechaHora(f.fecha ?? null), desde: "sm", numero: true },
     ],
   },
   pedidos: {
-    titulo: "Pedidos", buscar: "Folio, nombre o teléfono", fecha: "Creado", vacio: "Ningún pedido coincide con estos filtros.",
-    filtros: [{ clave: "estatus", titulo: "Estatus", mostrar: frase }, { clave: "tipo", titulo: "Tipo", valores: [["venta", "Venta"], ["demo", "Demo"]] }, CATEGORIA, ESFERA, EJECUTIVO],
+    titulo: "Pedidos", buscar: "Folio, nombre o teléfono", fecha: "Creado", vacio: "Ningún pedido coincide",
+    filtros: [
+      { clave: "estatus", titulo: "Estatus", todos: "Todos los estatus", mostrar: frase },
+      { clave: "tipo", titulo: "Tipo", todos: "Todos los tipos", valores: [["venta", "Venta"], ["demo", "Demo"]] }, CATEGORIA, ESFERA, EJECUTIVO,
+    ],
+    resumen: (f) => `${frase(f.estatus)}, ${lista(f.categorias)}`,
     columnas: [
-      { titulo: "Folio", orden: "folio", ver: (f) => f.folio ?? "—", clase: "fija" },
-      { titulo: "Contacto", ver: contacto },
-      { titulo: "Categorías", ver: (f) => lista(f.categorias), clase: "texto" },
-      { titulo: "Tipo", ver: (f) => (f.es_demo ? "Demo" : "Venta") },
-      { titulo: "Estatus", orden: "estatus", ver: (f) => frase(f.estatus) },
-      { titulo: "Salida", orden: "salida", ver: (f) => frase(f.estatus_salida) },
-      colEsfera, colEjecutivo,
-      { titulo: "Creado", orden: "fecha", ver: (f) => fecha(f.creado_en ?? null), clase: "fija" },
-      { titulo: "Aprobado", orden: "aprobado", ver: (f) => fecha(f.aprobado_en ?? null), clase: "fija" },
+      { titulo: "Folio", orden: "folio", ver: (f) => <Doble arriba={<span className="font-medium">{f.folio ?? "Sin folio"}</span>} abajo={contacto(f)} /> },
+      { titulo: "Categorías", ver: (f) => lista(f.categorias), desde: "sm", clase: "max-w-52" },
+      { titulo: "Tipo", ver: (f) => <Badge variant={f.es_demo ? "secondary" : "outline"} className="font-normal">{f.es_demo ? "Demo" : "Venta"}</Badge>, desde: "lg" },
+      { titulo: "Estatus", orden: "estatus", ver: (f) => frase(f.estatus), desde: "sm", clase: "max-w-36" },
+      { titulo: "Salida", orden: "salida", ver: (f) => frase(f.estatus_salida), desde: "md", clase: "max-w-36" },
+      colEjecutivo, colEsfera,
+      { titulo: "Creado", orden: "fecha", ver: (f) => fecha(f.creado_en ?? null), desde: "sm", numero: true },
+      { titulo: "Aprobado", orden: "aprobado", ver: (f) => fecha(f.aprobado_en ?? null), desde: "xl", numero: true },
     ],
   },
   ejecutivos: {
-    titulo: "Ejecutivos", buscar: "Nombre", filtros: [ESFERA], vacio: "Ningún ejecutivo coincide con estos filtros.",
+    titulo: "Ejecutivos", buscar: "Nombre", filtros: [ESFERA], vacio: "Ningún ejecutivo coincide",
     columnas: [
-      { titulo: "Nombre", orden: "nombre", ver: (f) => titulo(f.nombre), clase: "ancha" },
-      { titulo: "Rol", orden: "rol", ver: (f) => frase(f.rol) },
-      colEsfera,
-      { titulo: "Activo", ver: (f) => (f.activo ? "Sí" : "No") },
+      { titulo: "Nombre", orden: "nombre", ver: (f) => <span className="font-medium">{titulo(f.nombre)}</span> },
+      { titulo: "Rol", orden: "rol", ver: (f) => frase(f.rol), desde: "sm" },
+      { ...colEsfera, desde: "sm", clase: "max-w-64" },
+      { titulo: "Situación", ver: (f) => <Badge variant={f.activo ? "outline" : "secondary"} className="font-normal">{f.activo ? "Activo" : "Inactivo"}</Badge> },
     ],
   },
 };
@@ -103,15 +115,19 @@ export function Datos() {
   const { camino, consulta } = useRuta();
   const nombre = camino.split("/")[2] ?? "";
   const tabla = Object.hasOwn(VISTAS, nombre) ? nombre : "contactos";
+  return <TablaDeDatos key={tabla} tabla={tabla} consulta={consulta} />;
+}
+
+function TablaDeDatos({ tabla, consulta }: { tabla: string; consulta: URLSearchParams }) {
   const vista = VISTAS[tabla]!;
   const busqueda = consulta.toString();
-
+  const hoy = useEstado().descargas?.hoy;
   const [opciones, setOpciones] = useState<Record<string, Record<string, string[]>>>({});
-  const [datos, setDatos] = useState<{ tabla: string; r: Respuesta }>();
+  const [r, setR] = useState<Respuesta>();
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
-  const [abierto, setAbierto] = useState<string>();
-  const rollo = useRef<HTMLDivElement>(null);
+  const [abierto, setAbierto] = useState<Fila>();
+  const visto = useUltimo(abierto);
 
   useEffect(() => {
     api<typeof opciones>("/datos/opciones").then(setOpciones, () => {});
@@ -122,12 +138,9 @@ export function Datos() {
     setCargando(true);
     setError("");
     api<Respuesta>(`/datos/${tabla}?${busqueda}`, { senal: corte.signal })
-      .then((r) => {
-        setDatos({ tabla, r });
-        rollo.current?.scrollTo({ top: 0 });
-      })
+      .then(setR)
       .catch((e: unknown) => {
-        if (!corte.signal.aborted) setError(e instanceof ErrorApi ? e.message : "No se pudo leer la tabla.");
+        if (!corte.signal.aborted) setError(mensajeDe(e, "No se pudo leer la tabla."));
       })
       .finally(() => {
         if (!corte.signal.aborted) setCargando(false);
@@ -135,104 +148,56 @@ export function Datos() {
     return () => corte.abort();
   }, [tabla, busqueda]);
 
-  const poner = (cambios: Record<string, string | null>, reemplazar = false) => {
-    const n = new URLSearchParams(busqueda);
-    if (!("pagina" in cambios)) n.delete("pagina");
-    for (const [k, v] of Object.entries(cambios)) {
-      if (v) n.set(k, v);
-      else n.delete(k);
-    }
-    const s = n.toString();
-    ir(`/datos/${tabla}${s ? `?${s}` : ""}`, reemplazar);
+  const valor = (clave: string) => consulta.get(clave) ?? "";
+  const conFiltros = [...consulta.keys()].some((k) => !["pagina", "orden", "dir"].includes(k));
+  const limpiar = () => ir(`/datos/${tabla}`);
+  const idContacto = (f: Fila | undefined) => (!f || tabla === "ejecutivos" ? undefined : tabla === "contactos" ? f.id : f.contacto ? f.contacto_id : undefined);
+  const lugar = r?.filas.findIndex((f) => f.id === abierto?.id) ?? -1;
+  const mover = (pasos: -1 | 1) => {
+    if (lugar < 0 || !r) return undefined;
+    for (let i = lugar + pasos; r.filas[i]; i += pasos) if (idContacto(r.filas[i])) return () => setAbierto(r.filas[i]);
+    return undefined;
   };
 
-  const r = datos?.tabla === tabla ? datos.r : undefined;
-  const conFiltros = [...consulta.keys()].some((k) => !["pagina", "orden", "dir"].includes(k));
-  const idContacto = (f: Fila) => (tabla === "contactos" ? f.id : tabla === "ejecutivos" || !f.contacto ? undefined : f.contacto_id);
-
   return (
-    <div className="datos">
-      <nav className="pestanas" aria-label="Tablas">
-        {Object.entries(VISTAS).map(([k, v]) => <Enlace key={k} a={`/datos/${k}`} actual={k === tabla}>{v.titulo}</Enlace>)}
-      </nav>
-
-      <div className="filtros" role="search">
-        <Buscador key={tabla} valor={consulta.get("texto") ?? ""} pista={vista.buscar} alCambiar={(t) => poner({ texto: t }, true)} />
-        {vista.filtros.map((f) => {
-          const valores: [string, string][] = f.valores ?? (opciones[tabla]?.[f.clave] ?? []).map((v) => [v, f.mostrar?.(v) ?? v]);
-          const valor = consulta.get(f.clave) ?? "";
-          return (
-            <label key={f.clave} className="campo">
-              <span>{f.titulo}</span>
-              <select value={valor} onChange={(e) => poner({ [f.clave]: e.target.value })}>
-                <option value="">{f.titulo === "Esfera" || f.titulo === "Fase" || f.titulo === "Categoría" ? "Todas" : "Todos"}</option>
-                {valor && !valores.some(([v]) => v === valor) && <option value={valor}>{f.mostrar?.(valor) ?? valor}</option>}
-                {valores.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-              </select>
-            </label>
-          );
-        })}
+    <Pagina titulo={vista.titulo} fija>
+      <div role="search" className="flex flex-wrap items-center gap-2">
+        <Buscador valor={valor("texto")} pista={vista.buscar} alCambiar={(t) => ponerConsulta({ texto: t }, true)} />
+        {vista.filtros.map((f) => (
+          <Filtro
+            key={f.clave} titulo={f.titulo} todos={f.todos} valor={valor(f.clave)} alElegir={(v) => ponerConsulta({ [f.clave]: v })}
+            valores={f.valores ?? (opciones[tabla]?.[f.clave] ?? []).map((v) => [v, f.mostrar?.(v) ?? v])}
+          />
+        ))}
         {vista.fecha && (
           <>
-            <div className="rango">
-              <label className="campo"><span>{vista.fecha} desde</span>
-                <input type="date" value={consulta.get("desde") ?? ""} max={consulta.get("hasta") ?? undefined} onChange={(e) => poner({ desde: e.target.value })} />
-              </label>
-              <label className="campo"><span>Hasta</span>
-                <input type="date" value={consulta.get("hasta") ?? ""} min={consulta.get("desde") ?? undefined} onChange={(e) => poner({ hasta: e.target.value })} />
-              </label>
-            </div>
-            <label className="casilla" title="Registros que estaban en Limenka y que la última descarga completa ya no trajo">
-              <input type="checkbox" checked={consulta.get("ausentes") === "si"} onChange={(e) => poner({ ausentes: e.target.checked ? "si" : null })} />
-              <span>Solo los que ya no vienen</span>
-            </label>
+            {hoy && <FiltroFechas titulo={vista.fecha} desde={valor("desde")} hasta={valor("hasta")} hoy={hoy} alCambiar={(desde, hasta) => ponerConsulta({ desde, hasta })} />}
+            <Toggle
+              variant="outline" pressed={valor("ausentes") === "si"} onPressedChange={(a) => ponerConsulta({ ausentes: a ? "si" : null })}
+              title="Registros que estaban en Limenka y que la última descarga completa ya no trajo" className="border-dashed font-medium aria-pressed:border-solid aria-pressed:text-primary"
+            >
+              Ya no vienen
+            </Toggle>
           </>
         )}
-        {conFiltros && <button className="boton callado" onClick={() => ir(`/datos/${tabla}`)}>Quitar filtros</button>}
+        {conFiltros && <Button variant="ghost" onClick={limpiar}>Quitar filtros</Button>}
       </div>
-
-      {error && <p className="aviso error" role="alert">{error}</p>}
-      <div className="rollo alto" ref={rollo} aria-busy={cargando} tabIndex={0} role="region" aria-label={vista.titulo}>
-        <table className="tabla">
-          <thead>
-            <tr>
-              {vista.columnas.map((c) => {
-                const activa = c.orden !== undefined && r?.orden === c.orden;
-                return (
-                  <th key={c.titulo} aria-sort={activa ? (r.dir === "asc" ? "ascending" : "descending") : undefined}>
-                    {c.orden ? (
-                      <button onClick={() => poner({ orden: c.orden!, dir: activa ? (r.dir === "asc" ? "desc" : "asc") : c.orden === "fecha" || c.orden === "aprobado" ? "desc" : "asc" })}>
-                        {c.titulo}<span aria-hidden>{activa ? (r.dir === "asc" ? " ↑" : " ↓") : ""}</span>
-                      </button>
-                    ) : c.titulo}
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {r?.filas.map((f) => {
-              const id = idContacto(f);
-              return (
-                <tr key={f.id} className={id ? "abre" : undefined} onClick={id ? () => { if (!getSelection()?.toString()) setAbierto(id); } : undefined}>
-                  {vista.columnas.map((c, i) => (
-                    <td key={c.titulo} className={c.clase}>
-                      {i === 0 && id ? <button className="enlace" onClick={(e) => { e.stopPropagation(); setAbierto(id); }}>{c.ver(f)}</button> : <div>{c.ver(f)}</div>}
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {r && r.filas.length === 0 && !cargando && (
-          <p className="vacio">{conFiltros ? vista.vacio : <>Todavía no hay datos. <Enlace a="/">Haz una descarga</Enlace>.</>}</p>
-        )}
-        {!r && cargando && <p className="cargando">Cargando…</p>}
-      </div>
-
-      {r && <Paginas {...r} alCambiar={(p) => poner({ pagina: p > 1 ? String(p) : null })} />}
-      {abierto && <Ficha id={abierto} alCerrar={() => setAbierto(undefined)} />}
-    </div>
+      {error && <Aviso tono="error">{error}</Aviso>}
+      <Tabla
+        nombre={vista.titulo} columnas={vista.columnas} filas={r?.filas} clave={(f) => f.id} abierta={abierto?.id} alAbrir={(f) => (idContacto(f) ? () => setAbierto(f) : undefined)}
+        {...(vista.resumen && { resumen: vista.resumen })} orden={r && { por: r.orden, dir: r.dir }} alOrdenar={(orden, dir) => ponerConsulta({ orden, dir })}
+        cargando={cargando} pagina={busqueda}
+        vacio={conFiltros
+          ? <Vacio icono={<SearchXIcon />} titulo={vista.vacio} accion={<Button variant="outline" onClick={limpiar}>Quitar filtros</Button>} />
+          : <Vacio icono={<DatabaseIcon />} titulo="Todavía no hay datos" accion={<Enlace a="/descargas" className={buttonVariants()}>Ir a Descargas</Enlace>} />}
+      />
+      {r && <Paginas {...r} alCambiar={(p) => ponerConsulta({ pagina: p > 1 ? String(p) : null })} />}
+      <Cajon
+        abierto={abierto !== undefined} titulo={titulo(tabla === "contactos" ? visto?.nombre : visto?.contacto)} bajada={telefono(visto?.telefono ?? null)}
+        alCerrar={() => setAbierto(undefined)} anterior={mover(-1)} siguiente={mover(1)}
+      >
+        {visto && <Ficha id={idContacto(visto)!} />}
+      </Cajon>
+    </Pagina>
   );
 }
