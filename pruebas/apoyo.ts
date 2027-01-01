@@ -3,10 +3,13 @@ import { crearApp } from "../servidor/app.js";
 import { conectar, migrar } from "../servidor/bd.js";
 import { Cifrado } from "../servidor/cifrado.js";
 import type { Config } from "../servidor/config.js";
+import { ClienteGoogle } from "../servidor/ia/google.js";
+import { IA } from "../servidor/ia/ia.js";
 import { Motor } from "../servidor/limenka/motor.js";
 import { ClienteMeta } from "../servidor/meta/cliente.js";
 import { Vigilante } from "../servidor/meta/vigilante.js";
 import { Calculadora } from "../servidor/seleccion/calculadora.js";
+import { GoogleFalso } from "./google-falso.js";
 import { type Datos, LimenkaFalso } from "./limenka-falso.js";
 import { MetaFalso } from "./meta-falso.js";
 
@@ -27,9 +30,11 @@ export async function montar(datos: Datos, ahora?: () => Date) {
   const limenkaUrl = await limenka.abrir();
   const metaFalso = new MetaFalso();
   const metaUrl = await metaFalso.abrir();
+  const google = new GoogleFalso();
+  const googleUrl = await google.abrir();
   const config: Config = {
     puerto: 0, bdUrl, claveCifrado: "clave-de-prueba-de-treinta-y-dos-o-mas", adminUsuario: "admin@prueba.mx", adminClave: "contraseña-larga-1",
-    limenkaUrl, limenkaSimultaneas: 4, metaUrl, cookieSegura: true,
+    limenkaUrl, limenkaSimultaneas: 4, metaUrl, googleUrl, cookieSegura: true,
   };
   const cifrado = new Cifrado(config.claveCifrado);
   const nuevoMotor = () => new Motor({ bd, bdUrl, cifrado, limenkaUrl, simultaneas: 4, espera: 5 });
@@ -37,7 +42,8 @@ export async function montar(datos: Datos, ahora?: () => Date) {
   const calculadora = new Calculadora({ bd, bdUrl, ...(ahora ? { ahora } : {}) });
   const meta = new ClienteMeta({ url: metaUrl, espera: 5 });
   const vigilante = new Vigilante({ bd, bdUrl, cifrado, meta });
-  const app = crearApp({ bd, cifrado, motor, calculadora, meta, vigilante, config, carpetaWeb: null });
+  const ia = new IA({ bd, cifrado, google: new ClienteGoogle({ url: googleUrl, espera: 5 }) });
+  const app = crearApp({ bd, cifrado, motor, calculadora, meta, vigilante, ia, config, carpetaWeb: null });
   let galleta = "";
   const pedir = async (metodo: string, ruta: string, cuerpo?: unknown, extra: Record<string, string> = {}) => {
     const r = await app.request(`http://app.prueba${ruta}`, {
@@ -59,10 +65,10 @@ export async function montar(datos: Datos, ahora?: () => Date) {
   const cuenta = async (tabla: string) => (await bd`select count(*)::int as n, count(*) filter (where ausente)::int as ausentes from ${bd(tabla)}`)[0] as { n: number; ausentes: number };
   const cerrar = async () => {
     await Promise.all([motor.detener(), calculadora.detener(), vigilante.detener()]);
-    await Promise.all([limenka.cerrar(), metaFalso.cerrar()]);
+    await Promise.all([limenka.cerrar(), metaFalso.cerrar(), google.cerrar()]);
     await bd.end({ timeout: 2 });
     await admin.unsafe(`drop database ${nombre} with (force)`);
     await admin.end();
   };
-  return { bd, limenka, meta: metaFalso, vigilante, motor, calculadora, nuevoMotor, config, pedir, entrar, conectarToken, ultima, cuenta, cerrar, olvidarSesion: () => { galleta = ""; }, galleta: () => galleta };
+  return { bd, limenka, meta: metaFalso, google, vigilante, motor, calculadora, nuevoMotor, config, pedir, entrar, conectarToken, ultima, cuenta, cerrar, olvidarSesion: () => { galleta = ""; }, galleta: () => galleta };
 }

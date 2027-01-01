@@ -23,7 +23,7 @@ export class Cifrado {
   }
 }
 
-export const huella = (texto: string): string => createHash("sha256").update(texto).digest("hex");
+export const huella = (texto: string | Uint8Array): string => createHash("sha256").update(texto).digest("hex");
 
 export function iguales(a: string, b: string): boolean {
   return timingSafeEqual(Buffer.from(huella(a)), Buffer.from(huella(b)));

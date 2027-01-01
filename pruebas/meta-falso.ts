@@ -90,7 +90,7 @@ export class MetaFalso {
   }
 
   #plantillas(p: Peticion, waba: string, responder: (e: number, c: unknown) => unknown, negar: (codigo: number, m: string) => unknown): unknown {
-    if (p.metodo === "GET") return responder(200, { data: this.plantillas.filter((x) => x.waba === waba).map(({ waba: _w, ...x }) => x) });
+    if (p.metodo === "GET") return responder(200, { data: this.plantillas.filter((x) => x.waba === waba && (p.consulta.get("name") ?? x.name) === x.name).map(({ waba: _w, ...x }) => x) });
     if (this.plantillas.some((x) => x.waba === waba && x.name === p.cuerpo.name)) return negar(100, "There is already Spanish (MEX) content for this template.");
     const nueva = { id: String(300000000000000 + ++this.#n), status: "PENDING", ...p.cuerpo };
     this.plantillas.push({ waba, ...nueva });

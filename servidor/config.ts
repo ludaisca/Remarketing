@@ -19,6 +19,7 @@ export interface Config {
   limenkaUrl: string;
   limenkaSimultaneas: number;
   metaUrl: string;
+  googleUrl: string;
   cookieSegura: boolean;
 }
 
@@ -34,6 +35,7 @@ export function leerConfig(): Config {
     limenkaSimultaneas: Math.min(8, Math.max(1, Number(process.env.LIMENKA_SIMULTANEAS) || 4)),
     // La versión de la API se cambia aquí; Meta retira la v25.0 en julio de 2028.
     metaUrl: (process.env.META_URL || "https://graph.facebook.com/v25.0").replace(/\/+$/, ""),
+    googleUrl: (process.env.GOOGLE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, ""),
     cookieSegura: process.env.COOKIE_SEGURA !== "no",
   };
 }

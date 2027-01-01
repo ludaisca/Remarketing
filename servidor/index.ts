@@ -4,6 +4,8 @@ import { crearApp } from "./app.js";
 import { conectar, migrar } from "./bd.js";
 import { Cifrado } from "./cifrado.js";
 import { leerConfig } from "./config.js";
+import { ClienteGoogle } from "./ia/google.js";
+import { IA } from "./ia/ia.js";
 import { Motor } from "./limenka/motor.js";
 import { ClienteMeta } from "./meta/cliente.js";
 import { Vigilante } from "./meta/vigilante.js";
@@ -19,7 +21,8 @@ const motor = new Motor({ bd, bdUrl: config.bdUrl, cifrado, limenkaUrl: config.l
 const calculadora = new Calculadora({ bd, bdUrl: config.bdUrl });
 const meta = new ClienteMeta({ url: config.metaUrl });
 const vigilante = new Vigilante({ bd, bdUrl: config.bdUrl, cifrado, meta });
-const app = crearApp({ bd, cifrado, motor, calculadora, meta, vigilante, config, carpetaWeb: fileURLToPath(new URL("./web", import.meta.url)) });
+const ia = new IA({ bd, cifrado, google: new ClienteGoogle({ url: config.googleUrl }) });
+const app = crearApp({ bd, cifrado, motor, calculadora, meta, vigilante, ia, config, carpetaWeb: fileURLToPath(new URL("./web", import.meta.url)) });
 
 const servidor = serve({ fetch: app.fetch, port: config.puerto, hostname: "0.0.0.0" }, (i) => console.log(`[http] escuchando en ${i.port}`));
 motor.iniciar();

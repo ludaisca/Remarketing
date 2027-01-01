@@ -2,14 +2,15 @@ import { type Bd, conCandado } from "../bd.js";
 import type { Cifrado } from "../cifrado.js";
 import { type ClienteMeta, MetaNoDisponible, MetaRechazo } from "./cliente.js";
 import { abrirApp, revisarNumero } from "./numeros.js";
+import { refrescarPlantillas } from "./plantillas.js";
 
 const CANDADO = 72_004;
 const CADA_MS = 10 * 60_000;
 const HORAS_ENTRE_REVISIONES = 1;
 
 /**
- * Mantiene al día la calidad, el límite y el estado de cada número: cada hora,
- * y enseguida cuando Meta avisa de un cambio.
+ * Mantiene al día la calidad, el límite y el estado de cada número y de las
+ * plantillas: cada hora, y enseguida cuando Meta avisa de un cambio.
  */
 export class Vigilante {
   readonly #o: { bd: Bd; bdUrl: string; cifrado: Cifrado; meta: ClienteMeta };
@@ -64,23 +65,29 @@ export class Vigilante {
         and (n.waba_id = any(${urgentes}::text[]) or n.revisado_en is null or n.revisado_en < now() - make_interval(hours => ${HORAS_ENTRE_REVISIONES}))`;
     if (!(await buscar()).length) return;
     await conCandado(this.#o.bdUrl, CANDADO, async () => {
-      for (const n of await buscar()) {
+      const numeros = await buscar();
+      for (const n of numeros) {
         if (this.#parando) return;
-        await this.#revisarNumero(n);
+        await this.#revisar(n.app, n.id, (token) => revisarNumero({ bd, meta: this.#o.meta }, token, n.id));
+      }
+      // Una sola vez por cuenta, aunque tenga varios números.
+      for (const n of new Map(numeros.map((x) => [x.waba_id, x])).values()) {
+        if (this.#parando) return;
+        await this.#revisar(n.app, n.id, (token) => refrescarPlantillas(bd, this.#o.meta, token, n.waba_id));
       }
     });
   }
 
-  async #revisarNumero(n: { id: string; app: number }): Promise<void> {
-    const { bd, cifrado, meta } = this.#o;
-    const a = await abrirApp(bd, cifrado, n.app);
+  async #revisar(app: number, numero: string, hacer: (token: string) => Promise<void>): Promise<void> {
+    const { bd, cifrado } = this.#o;
+    const a = await abrirApp(bd, cifrado, app);
     if (!a) return;
     try {
-      await revisarNumero({ bd, meta }, a.token, n.id);
+      await hacer(a.token);
     } catch (error) {
       if (!(error instanceof MetaRechazo) && !(error instanceof MetaNoDisponible)) throw error;
-      if (error instanceof MetaRechazo && error.tokenMalo) await bd`update meta_apps set problema = ${error.message} where id = ${n.app}`;
-      else await bd`update numeros set problema = ${error.message}, revisado_en = now() where id = ${n.id}`;
+      if (error instanceof MetaRechazo && error.tokenMalo) await bd`update meta_apps set problema = ${error.message} where id = ${app}`;
+      else await bd`update numeros set problema = ${error.message}, revisado_en = now() where id = ${numero}`;
     }
   }
 }

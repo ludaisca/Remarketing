@@ -9,14 +9,18 @@ import { z } from "zod";
 import type { Bd } from "./bd.js";
 import type { Cifrado } from "./cifrado.js";
 import type { Config } from "./config.js";
+import type { IA } from "./ia/ia.js";
 import type { Motor } from "./limenka/motor.js";
 import type { ClienteMeta } from "./meta/cliente.js";
 import type { Vigilante } from "./meta/vigilante.js";
 import { rutasAvisos } from "./rutas/avisos.js";
 import { leerCuerpo } from "./rutas/comun.js";
 import { rutasConexion } from "./rutas/conexion.js";
+import { rutasCopys, rutasPlantillas } from "./rutas/copys.js";
 import { rutasDatos } from "./rutas/datos.js";
 import { rutasDescargas } from "./rutas/descargas.js";
+import { rutasEmpresas, rutasEquipos, rutasImagenes } from "./rutas/equipos.js";
+import { rutasIA } from "./rutas/ia.js";
 import { rutasNumeros } from "./rutas/numeros.js";
 import { rutasBajas, rutasRespuestas } from "./rutas/respuestas.js";
 import { rutasSeleccion } from "./rutas/seleccion.js";
@@ -25,7 +29,7 @@ import type { Calculadora } from "./seleccion/calculadora.js";
 import { type Entorno, Sesiones } from "./sesion.js";
 
 export interface Partes {
-  bd: Bd; cifrado: Cifrado; motor: Motor; calculadora: Calculadora; meta: ClienteMeta; vigilante: Vigilante; config: Config; carpetaWeb: string | null;
+  bd: Bd; cifrado: Cifrado; motor: Motor; calculadora: Calculadora; meta: ClienteMeta; vigilante: Vigilante; ia: IA; config: Config; carpetaWeb: string | null;
 }
 
 const COMUN = 32 * 1024;
@@ -33,7 +37,7 @@ const COMUN = 32 * 1024;
 const CON_ARCHIVO = /^\/api\/(bajas\/importar|imagenes)$/;
 
 export function crearApp(o: Partes): Hono {
-  const { bd, cifrado, calculadora, meta, config } = o;
+  const { bd, cifrado, calculadora, meta, ia, config } = o;
   const sesiones = new Sesiones(bd, config);
   const app = new Hono();
 
@@ -101,6 +105,12 @@ export function crearApp(o: Partes): Hono {
   api.route("/seleccion", rutasSeleccion({ bd, calculadora }));
   api.route("/usuarios", rutasUsuarios({ bd, adminUsuario: config.adminUsuario }));
   api.route("/numeros", rutasNumeros({ bd, cifrado, meta }));
+  api.route("/empresas", rutasEmpresas({ bd }));
+  api.route("/equipos", rutasEquipos({ bd }));
+  api.route("/imagenes", rutasImagenes({ bd }));
+  api.route("/copys", rutasCopys({ bd, ia }));
+  api.route("/plantillas", rutasPlantillas({ bd, cifrado, meta }));
+  api.route("/ia", rutasIA({ bd, ia }));
   api.route("/respuestas", rutasRespuestas({ bd }));
   api.route("/bajas", rutasBajas({ bd, calculadora }));
   api.all("*", (c) => c.json({ error: "No existe esa ruta." }, 404));
