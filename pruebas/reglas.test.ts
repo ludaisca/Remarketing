@@ -23,7 +23,7 @@ const pedido = (d: Partial<Pedido> = {}): Pedido => ({
 });
 const nota = (dias: number, observaciones: string, d: Partial<Seguimiento> = {}): Seguimiento => ({ dia: hace(dias), canal: "Llamada", motivo: "Llamada", observaciones, ...d });
 const plantilla = (dias: number) => nota(dias, "Hola, tenemos una promoción", { canal: "Seguimiento Automatico", motivo: "Se envió mensaje WhatsApp el dia Diciembre 1, 2026" });
-const expediente = (d: Partial<Expediente> = {}): Expediente => ({ problema: null, bloqueo: null, contactos: [contacto()], cotizaciones: [], pedidos: [], seguimientos: [], ...d });
+const expediente = (d: Partial<Expediente> = {}): Expediente => ({ problema: null, bloqueo: null, campana: null, contactos: [contacto()], cotizaciones: [], pedidos: [], seguimientos: [], ...d });
 const ver = (d: Partial<Expediente>, ajustes: Partial<Ajustes> = {}) => decidir(expediente(d), HOY, { ...BASE, ...ajustes });
 const motivos = (d: Partial<Expediente>, ajustes: Partial<Ajustes> = {}) => ver(d, ajustes).razones.map((r) => r.motivo);
 
@@ -51,6 +51,8 @@ test("los plazos se cumplen el día exacto", () => {
   assert.deepEqual(motivos({ seguimientos: [nota(30, "llamada")] }), []);
   assert.deepEqual(motivos({ seguimientos: [plantilla(14)] }), ["plantilla_reciente"]);
   assert.deepEqual(motivos({ seguimientos: [plantilla(15)] }), []);
+  assert.deepEqual(motivos({ campana: hace(29) }), ["campana_reciente"], "un mensaje de campaña al mes, lo haya mandado quien lo haya mandado");
+  assert.deepEqual(motivos({ campana: hace(30) }), []);
   assert.deepEqual(motivos({ pedidos: [pedido()], seguimientos: [nota(89, "llamada")] }), ["actividad_reciente"]);
   assert.deepEqual(motivos({ pedidos: [pedido()], seguimientos: [nota(90, "llamada")] }), []);
   assert.deepEqual(motivos({ contactos: [contacto({ dia: hace(29) })] }), ["registro_reciente"], "sin actividad, el plazo corre desde el alta");

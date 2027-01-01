@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Cifrado } from "../servidor/cifrado.js";
+import { Cifrado, claveCoincide, guardarClave } from "../servidor/cifrado.js";
 import { vencimientoDe } from "../servidor/limenka/cliente.js";
+import { pideBaja } from "../servidor/meta/bajas.js";
 import { planear } from "../servidor/limenka/ventanas.js";
 import { digitosDeTelefono } from "../servidor/rutas/datos.js";
 import { ahoraEnMexico, esDia, finDeMes, sumarDias } from "../servidor/tiempo.js";
@@ -55,4 +56,27 @@ test("distingue un teléfono de un folio", () => {
   assert.equal(digitosDeTelefono("+52 1 55 1234 5678"), "%5512345678%");
   assert.equal(digitosDeTelefono("525512345678"), "%5512345678%");
   for (const no of ["MART-1675", "Dr. Pérez", "12", "ECO2 5555"]) assert.equal(digitosDeTelefono(no), null, no);
+});
+
+test("reconoce a quien pide que ya no le escriban, sin confundir otras respuestas", () => {
+  for (const si of [
+    "BAJA", "Baja, por favor", "stop", "No me manden mensajes", "ya no me escriban por favor", "¿Me pueden dar de baja?", "Solicito mi baja de su base de datos",
+    "Den de baja mi número gracias", "favor de ya no enviar publicidad", "Dejen de molestar", "Le pido que deje de escribirme", "podrían borrar mi número de sus contactos",
+    "Podrías borrarme de tu lista?", "Solo elimina mi contacto.", "no quiero recibir esta información", "Te voy a bloquear", "No molesten", "¿Podría dejar de mandar información?",
+  ]) assert.ok(pideBaja(si), si);
+  for (const no of [
+    "No gracias", "no me interesa", "Por el momento no estoy interesado", "Tijuana, Baja California", "me duele la espalda baja", "ya di de baja el que tenía",
+    "aún no me contactan", "No me mandó la información", "no me molesta", "Por favor no me llamen por teléfono, solo por este medio", "¿Me dan de baja el precio?",
+    "es para bloqueos de nervios periféricos", "disculpe la molestia", "no me envíes ninguna factura", "", "¿Qué precio tiene?",
+    `Gracias por comunicarte. En un momento te atendemos. ${"Horario de lunes a viernes. ".repeat(12)} Favor de no mandar audios, ya no mandar fotos.`,
+  ]) assert.ok(!pideBaja(no), no);
+  assert.ok(!pideBaja(null));
+});
+
+test("la contraseña se guarda derivada y se comprueba", async () => {
+  const guardada = await guardarClave("contraseña-larga");
+  assert.ok(!guardada.includes("contraseña"));
+  assert.notEqual(guardada, await guardarClave("contraseña-larga"));
+  assert.equal(await claveCoincide("contraseña-larga", guardada), true);
+  for (const [clave, h] of [["otra", guardada], ["contraseña-larga", null], ["contraseña-larga", ""], ["", "."]] as const) assert.equal(await claveCoincide(clave, h), false);
 });

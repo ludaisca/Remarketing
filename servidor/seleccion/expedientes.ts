@@ -9,7 +9,7 @@ type De<T> = T & { clave: string };
 /** Junta todo lo que se sabe de cada clave, de todas sus esferas y fases. */
 export async function leerExpedientes(bd: Sql, claves: string[]): Promise<Map<string, Expediente & { alterno: boolean }>> {
   const dia = (columna: string) => bd`(${bd(columna)} at time zone ${ZONA}::text)::date::text`;
-  const [contactos, cotizaciones, pedidos, seguimientos, bloqueos] = await Promise.all([
+  const [contactos, cotizaciones, pedidos, seguimientos, bloqueos, campanas] = await Promise.all([
     bd<De<Contacto & { problema: ProblemaTelefono | null; alterno: boolean }>[]>`
       select k.clave, k.problema, k.alterno, c.id, c.nombre, c.es_cliente, c.fase, c.categoria, c.perfil, ${dia("c.creado_en")} as dia, c.esfera, c.ejecutivo
       from claves k join contactos c on c.id = k.contacto_id where k.clave = any(${claves}::text[]) and not c.ausente`,
@@ -26,11 +26,12 @@ export async function leerExpedientes(bd: Sql, claves: string[]): Promise<Map<st
       order by s.fecha desc nulls last, s.id`,
     bd<De<Bloqueo>[]>`
       select telefono as clave, activo, detalle, nota, ${dia("cambiado_en")} as dia from bloqueos where telefono = any(${claves}::text[])`,
+    bd<{ clave: string; dia: string }[]>`select telefono as clave, dia::text from envios_previos where telefono = any(${claves}::text[])`,
   ]);
   const todos = new Map<string, Expediente & { alterno: boolean }>();
   for (const { clave, problema, alterno, ...c } of contactos) {
     let x = todos.get(clave);
-    if (!x) todos.set(clave, (x = { problema, alterno, bloqueo: null, contactos: [], cotizaciones: [], pedidos: [], seguimientos: [] }));
+    if (!x) todos.set(clave, (x = { problema, alterno, bloqueo: null, campana: null, contactos: [], cotizaciones: [], pedidos: [], seguimientos: [] }));
     x.contactos.push(c);
     if (!alterno) x.alterno = false;
   }
@@ -40,6 +41,10 @@ export async function leerExpedientes(bd: Sql, claves: string[]): Promise<Map<st
   for (const { clave, ...b } of bloqueos) {
     const x = todos.get(clave);
     if (x) x.bloqueo = b;
+  }
+  for (const { clave, dia: d } of campanas) {
+    const x = todos.get(clave);
+    if (x) x.campana = d;
   }
   return todos;
 }

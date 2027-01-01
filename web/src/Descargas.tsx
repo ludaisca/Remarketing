@@ -16,7 +16,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type Cobertura, type Conexion, type Descarga, type EstadoDescarga, viva } from "./api";
-import { mensajeDe, useEstado } from "./estado";
+import { mensajeDe, useEstado, usePermiso } from "./estado";
 import { CampoFecha } from "./fechas";
 import { diaCalendario, duracion, fecha, fechaHora, numero, periodo, sumarDias, titulo } from "./formato";
 import { Mapa } from "./Mapa";
@@ -40,6 +40,7 @@ export function Descargas() {
   const [cobertura, setCobertura] = useState<Cobertura>();
   const [error, setError] = useState("");
   const actual = lista?.descargas[0];
+  const { admin } = usePermiso();
 
   useEffect(() => {
     api<Conexion>("/conexion").then(setConexion, (e) => setError(mensajeDe(e)));
@@ -63,7 +64,7 @@ export function Descargas() {
   if (!conexion || !lista) {
     return <Pagina titulo="Descargas">{falla ? <Aviso tono="error">{falla}</Aviso> : <div className="grid gap-4" role="status" aria-label="Cargando"><Skeleton className="h-24 rounded-xl" /><Skeleton className="h-80 rounded-xl" /></div>}</Pagina>;
   }
-  if (!conexion.conectada) return <Pagina titulo="Descargas"><Conectar alGuardar={setConexion} /></Pagina>;
+  if (!conexion.conectada) return <Pagina titulo="Descargas">{admin ? <Conectar alGuardar={setConexion} /> : <Vacio icono={<CloudDownloadIcon />} titulo="Limenka no está conectado">Un administrador tiene que poner el token.</Vacio>}</Pagina>;
 
   const ultimaBuena = lista.descargas.find((d) => d.estado === "terminada");
   const vacio = cobertura !== undefined && cobertura.totales.contactos === 0;
@@ -73,7 +74,7 @@ export function Descargas() {
       {falla && <Aviso tono="error">{falla}</Aviso>}
       {conexion.problema && <Aviso tono="error">{conexion.problema}</Aviso>}
       {actual && (enCurso || ["con_fallas", "fallida", "cancelada"].includes(actual.estado)) && <Avance d={actual} />}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className={cn("grid items-start gap-4", admin && "lg:grid-cols-[minmax(0,1fr)_20rem]")}>
         <div className="grid min-w-0 gap-4">
           <Card>
             <CardHeader>
@@ -100,11 +101,11 @@ export function Descargas() {
           </Card>
           {lista.descargas.length > 0 && <Historial descargas={lista.descargas} />}
         </div>
-        <div className="grid gap-4">
+        {admin && <div className="grid gap-4">
           <Nueva hoy={lista.hoy} primera={!ultimaBuena} />
           <Automatica conexion={conexion} hoy={lista.hoy} alGuardar={setConexion} />
           <Acceso conexion={conexion} alGuardar={setConexion} />
-        </div>
+        </div>}
       </div>
     </Pagina>
   );
@@ -112,6 +113,7 @@ export function Descargas() {
 
 function Avance({ d }: { d: Descarga }) {
   const { refrescarDescargas } = useEstado();
+  const { admin } = usePermiso();
   const [enviando, setEnviando] = useState(false);
   const [preguntando, setPreguntando] = useState(false);
   const inicio = useRef<{ id: number; t: number; hechos: number }>(undefined);
@@ -141,7 +143,7 @@ function Avance({ d }: { d: Descarga }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">{activa && <Spinner />}<h2>{d.cancelar && activa ? "Cancelando la descarga" : activa ? "Descargando de Limenka" : "La última descarga no se completó"}</h2></CardTitle>
         <CardDescription className="tabular-nums">{hechos} de {d.tramos} periodos{restante !== null && !d.cancelar && `, faltan ${duracion(restante)}`}</CardDescription>
-        <CardAction>
+        <CardAction className={cn(!admin && "hidden")}>
           {activa
             ? <Button variant="outline" disabled={enviando || d.cancelar} onClick={() => setPreguntando(true)}>Cancelar</Button>
             : <Button disabled={enviando} onClick={() => void mandar("reintentar")}>Reanudar lo que falta</Button>}

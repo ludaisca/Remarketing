@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
 export class Cifrado {
   readonly #llave: Buffer;
@@ -27,4 +27,24 @@ export const huella = (texto: string): string => createHash("sha256").update(tex
 
 export function iguales(a: string, b: string): boolean {
   return timingSafeEqual(Buffer.from(huella(a)), Buffer.from(huella(b)));
+}
+
+/** La firma con la que Meta acompaña cada aviso: "sha256=<hex>" del cuerpo tal como llegó. */
+export function firmaValida(cuerpo: Uint8Array, secreto: string, cabecera: string | undefined): boolean {
+  return cabecera !== undefined && iguales(cabecera, `sha256=${createHmac("sha256", secreto).update(cuerpo).digest("hex")}`);
+}
+
+const derivar = (clave: string, sal: Buffer) =>
+  new Promise<Buffer>((listo, falla) => scrypt(clave, sal, 32, { N: 32_768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, h) => (e ? falla(e) : listo(h))));
+
+export async function guardarClave(clave: string): Promise<string> {
+  const sal = randomBytes(16);
+  return `${sal.toString("base64url")}.${(await derivar(clave, sal)).toString("base64url")}`;
+}
+
+/** Con `guardada` en null tarda lo mismo: así no se sabe si el usuario existe. */
+export async function claveCoincide(clave: string, guardada: string | null): Promise<boolean> {
+  const [sal, h] = (guardada ?? "").split(".").map((p) => Buffer.from(p, "base64url"));
+  const obtenida = await derivar(clave, sal?.length ? sal : Buffer.alloc(16));
+  return h?.length === 32 && timingSafeEqual(obtenida, h);
 }

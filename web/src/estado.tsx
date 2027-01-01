@@ -12,6 +12,15 @@ interface Compartido {
   enCurso: boolean;
 }
 
+export type Permiso = "administrador" | "editor" | "lectura";
+export interface Yo { nombre: string; permiso: Permiso }
+export const ContextoYo = createContext<Yo>({ nombre: "", permiso: "lectura" });
+/** Lo que puede hacer quien entró. El servidor lo vuelve a comprobar. */
+export function usePermiso(): { admin: boolean; edita: boolean } {
+  const { permiso } = useContext(ContextoYo);
+  return { admin: permiso === "administrador", edita: permiso !== "lectura" };
+}
+
 const Contexto = createContext<Compartido | null>(null);
 
 export function useEstado(): Compartido {
@@ -74,4 +83,49 @@ export function ProveedorDeEstado({ children }: { children: ReactNode }) {
   return (
     <Contexto value={{ seleccion, errorSeleccion, refrescarSeleccion, calculando, descargas, errorDescargas, refrescarDescargas, enCurso }}>{children}</Contexto>
   );
+}
+
+/** Una acción que tarda: mientras corre está ocupada, y si falla deja el mensaje. */
+export function useEnvio(): { ocupado: boolean; error: string; hacer: (f: () => Promise<unknown>) => Promise<boolean> } {
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState("");
+  const hacer = useCallback(async (f: () => Promise<unknown>) => {
+    setOcupado(true);
+    setError("");
+    try {
+      await f();
+      return true;
+    } catch (e) {
+      setError(mensajeDe(e));
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  }, []);
+  return { ocupado, error, hacer };
+}
+
+/** Lee una ruta y la vuelve a leer cuando cambia. Conserva lo anterior mientras llega lo nuevo. */
+export function useLectura<T>(ruta: string): { datos: T | undefined; error: string; cargando: boolean; releer: () => void; poner: (d: T) => void } {
+  const [datos, setDatos] = useState<T>();
+  const [error, setError] = useState("");
+  const [cargando, setCargando] = useState(true);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const corte = new AbortController();
+    setCargando(true);
+    api<T>(ruta, { senal: corte.signal })
+      .then((d) => {
+        setDatos(d);
+        setError("");
+      })
+      .catch((e: unknown) => {
+        if (!corte.signal.aborted) setError(mensajeDe(e));
+      })
+      .finally(() => {
+        if (!corte.signal.aborted) setCargando(false);
+      });
+    return () => corte.abort();
+  }, [ruta, version]);
+  return { datos, error, cargando, releer: useCallback(() => setVersion((v) => v + 1), []), poner: setDatos };
 }

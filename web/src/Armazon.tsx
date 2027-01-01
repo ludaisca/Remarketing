@@ -1,9 +1,9 @@
 import {
-  BriefcaseBusinessIcon, CalendarCheck2Icon, ClipboardCheckIcon, CloudDownloadIcon, FileTextIcon, LayoutDashboardIcon, ListOrderedIcon, LogOutIcon, type LucideIcon, MessagesSquareIcon,
-  MoonIcon, PackageIcon, RadioTowerIcon, SlidersHorizontalIcon, SunIcon, SunMoonIcon, TriangleAlertIcon, UserRoundXIcon, UsersRoundIcon,
+  BanIcon, BriefcaseBusinessIcon, CalendarCheck2Icon, ClipboardCheckIcon, CloudDownloadIcon, FileTextIcon, LayoutDashboardIcon, ListOrderedIcon, LogOutIcon, type LucideIcon, MessageCircleReplyIcon, MessagesSquareIcon,
+  MoonIcon, PackageIcon, RadioTowerIcon, SlidersHorizontalIcon, SmartphoneIcon, SunIcon, SunMoonIcon, TriangleAlertIcon, UserRoundCogIcon, UserRoundXIcon, UsersRoundIcon,
 } from "lucide-react";
 import { cn } from "cn";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -11,7 +11,7 @@ import {
   SidebarMenuItem, SidebarProvider, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
-import { useEstado } from "./estado";
+import { ContextoYo, useEstado, usePermiso } from "./estado";
 import { compacto, diaCalendario, fechaHora, sumarDias } from "./formato";
 import { Enlace, useRuta } from "./ruta";
 import { ponerTema, type Tema, useTema } from "./tema";
@@ -37,6 +37,8 @@ export function Armazon({ alSalir, children }: { alSalir: () => void; children: 
 function Menu({ alSalir }: { alSalir: () => void }) {
   const { seleccion } = useEstado();
   const tema = useTema();
+  const { admin } = usePermiso();
+  const yo = useContext(ContextoYo);
   const r = seleccion?.calculo?.resumen;
   const IconoTema = TEMAS.find(([t]) => t === tema)![2];
   return (
@@ -61,6 +63,14 @@ function Menu({ alSalir }: { alSalir: () => void }) {
           ]}
         />
         <Grupo
+          titulo="WhatsApp"
+          secciones={[
+            { a: "/numeros", nombre: "Números", icono: SmartphoneIcon },
+            { a: "/respuestas", nombre: "Respuestas", icono: MessageCircleReplyIcon },
+            { a: "/bajas", nombre: "No contactar", icono: BanIcon },
+          ]}
+        />
+        <Grupo
           titulo="Datos de Limenka"
           secciones={[
             { a: "/datos/contactos", nombre: "Contactos", icono: UsersRoundIcon },
@@ -71,6 +81,7 @@ function Menu({ alSalir }: { alSalir: () => void }) {
             { a: "/descargas", nombre: "Descargas", icono: CloudDownloadIcon },
           ]}
         />
+        {admin && <Grupo titulo="Ajustes" secciones={[{ a: "/usuarios", nombre: "Usuarios", icono: UserRoundCogIcon }]} />}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
@@ -86,7 +97,7 @@ function Menu({ alSalir }: { alSalir: () => void }) {
             </DropdownMenu>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Salir" onClick={alSalir}><LogOutIcon /><span>Salir</span></SidebarMenuButton>
+            <SidebarMenuButton tooltip={`Salir de ${yo.nombre}`} onClick={alSalir}><LogOutIcon /><span className="truncate">Salir<span className="text-muted-foreground"> · {yo.nombre}</span></span></SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

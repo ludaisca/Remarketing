@@ -3,7 +3,7 @@ import type { Fragment } from "postgres";
 import { z } from "zod";
 import type { Bd } from "../bd.js";
 import { esDia } from "../tiempo.js";
-import { validar } from "./comun.js";
+import { escapar, validar } from "./comun.js";
 
 const ZONA = "America/Mexico_City";
 const opcion = z.string().max(200).optional().transform((v) => v || undefined);
@@ -110,7 +110,6 @@ const TABLAS: Record<string, Tabla> = {
   },
 };
 
-const escapar = (t: string) => t.replace(/[\\%_]/g, "\\$&");
 
 // "55 1234-5678" es un teléfono; "ECO2 5" o "MART-1675" no lo son.
 export function digitosDeTelefono(texto: string): string | null {

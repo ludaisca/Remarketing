@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CircleAlertIcon, CirclePlusIcon, SearchIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CircleAlertIcon, CirclePlusIcon, CopyIcon, SearchIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -8,6 +8,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -15,6 +16,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Spinner } from "@/components/ui/spinner";
 import type { Tipo } from "./api";
 import { numero } from "./formato";
 import { TIPOS } from "./reglas-texto";
@@ -228,5 +230,63 @@ export function Elegir({ id, valor, valores, alCambiar }: { id: string; valor: s
         <SelectGroup>{valores.map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectGroup>
       </SelectContent>
     </Select>
+  );
+}
+
+/** Un dato para pegar en otro lado. */
+export function Copiar({ id, valor }: { id: string; valor: string }) {
+  const [copiado, setCopiado] = useState(false);
+  useEffect(() => {
+    if (!copiado) return;
+    const reloj = setTimeout(() => setCopiado(false), 2000);
+    return () => clearTimeout(reloj);
+  }, [copiado]);
+  return (
+    <InputGroup>
+      <InputGroupInput id={id} readOnly value={valor} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+      <InputGroupAddon align="inline-end">
+        <InputGroupButton size="xs" onClick={() => void navigator.clipboard.writeText(valor).then(() => setCopiado(true), () => document.getElementById(id)?.focus())}>
+          {copiado ? <CheckIcon /> : <CopyIcon />}{copiado ? "Copiado" : "Copiar"}
+        </InputGroupButton>
+      </InputGroupAddon>
+    </InputGroup>
+  );
+}
+
+const TONOS = { bien: "bg-success", ojo: "bg-warning", mal: "bg-destructive", nada: "bg-muted-foreground/50", azul: "bg-primary" };
+export type Tono = keyof typeof TONOS;
+export const Estado = ({ tono, children }: { tono: Tono; children: ReactNode }) => (
+  <Badge variant="outline" className="font-normal"><span aria-hidden className={cn("size-1.5 rounded-full", TONOS[tono])} />{children}</Badge>
+);
+
+/** Datos en pares, para fichas y tarjetas. */
+export const Dato = ({ titulo, children }: { titulo: string; children: ReactNode }) => (
+  <div className="min-w-0"><dt className="text-xs text-muted-foreground">{titulo}</dt><dd className="truncate">{children}</dd></div>
+);
+
+/** Formulario en una ventana. Al guardar bien se cierra solo. */
+export function Ventana({ abierta, titulo, bajada, accion, ocupado, error, ancha, desactivada, alGuardar, alCerrar, children }: {
+  abierta: boolean; titulo: string; bajada?: ReactNode; accion?: string; ocupado?: boolean; error?: string; ancha?: boolean; desactivada?: boolean;
+  alGuardar?: (d: FormData) => void; alCerrar: () => void; children: ReactNode;
+}) {
+  return (
+    <Dialog open={abierta} onOpenChange={(a) => !a && alCerrar()}>
+      <DialogContent className={cn("max-h-[calc(100svh-2rem)] overflow-y-auto", ancha && "sm:max-w-2xl")}>
+        <DialogHeader>
+          <DialogTitle>{titulo}</DialogTitle>
+          {bajada && <DialogDescription>{bajada}</DialogDescription>}
+        </DialogHeader>
+        <form className="grid min-w-0 gap-4" onSubmit={(e) => { e.preventDefault(); alGuardar?.(new FormData(e.currentTarget)); }}>
+          {children}
+          {error && <Aviso tono="error">{error}</Aviso>}
+          {accion && (
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={alCerrar}>Volver</Button>
+              <Button type="submit" disabled={ocupado || desactivada}>{ocupado && <Spinner data-icon="inline-start" />}{accion}</Button>
+            </DialogFooter>
+          )}
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

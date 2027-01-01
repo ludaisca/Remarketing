@@ -18,6 +18,7 @@ export interface Config {
   adminClave: string;
   limenkaUrl: string;
   limenkaSimultaneas: number;
+  metaUrl: string;
   cookieSegura: boolean;
 }
 
@@ -31,6 +32,8 @@ export function leerConfig(): Config {
     limenkaUrl: (process.env.LIMENKA_URL || "https://crmc.limenka360.com").replace(/\/+$/, ""),
     // El CRM de Limenka es de producción: pocas consultas a la vez.
     limenkaSimultaneas: Math.min(8, Math.max(1, Number(process.env.LIMENKA_SIMULTANEAS) || 4)),
+    // La versión de la API se cambia aquí; Meta retira la v25.0 en julio de 2028.
+    metaUrl: (process.env.META_URL || "https://graph.facebook.com/v25.0").replace(/\/+$/, ""),
     cookieSegura: process.env.COOKIE_SEGURA !== "no",
   };
 }

@@ -15,11 +15,15 @@ function esSecuencia(d: string): boolean {
   return false;
 }
 
+/** Solo los dígitos, sin la lada de México. */
+export function sinLada(crudo: string): string {
+  const d = crudo.replace(/\D/g, "");
+  return d.length === 13 && d.startsWith("521") ? d.slice(3) : d.length === 12 && d.startsWith("52") ? d.slice(2) : d;
+}
+
 function revisar(crudo: string | null): { telefono: string } | { problema: ProblemaTelefono } {
-  let d = (crudo ?? "").replace(/\D/g, "");
+  const d = sinLada(crudo ?? "");
   if (!d) return { problema: "sin_telefono" };
-  if (d.length === 13 && d.startsWith("521")) d = d.slice(3);
-  else if (d.length === 12 && d.startsWith("52")) d = d.slice(2);
   if (!/^[2-9]\d{9}$/.test(d) || /(\d)\1{5}/.test(d) || esSecuencia(d)) return { problema: "telefono_invalido" };
   if (new Set(d).size <= 3) return { problema: "telefono_sospechoso" };
   return { telefono: d };

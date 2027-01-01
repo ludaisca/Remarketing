@@ -10,16 +10,30 @@ import type { Bd } from "./bd.js";
 import type { Cifrado } from "./cifrado.js";
 import type { Config } from "./config.js";
 import type { Motor } from "./limenka/motor.js";
+import type { ClienteMeta } from "./meta/cliente.js";
+import type { Vigilante } from "./meta/vigilante.js";
+import { rutasAvisos } from "./rutas/avisos.js";
 import { leerCuerpo } from "./rutas/comun.js";
 import { rutasConexion } from "./rutas/conexion.js";
 import { rutasDatos } from "./rutas/datos.js";
 import { rutasDescargas } from "./rutas/descargas.js";
+import { rutasNumeros } from "./rutas/numeros.js";
+import { rutasBajas, rutasRespuestas } from "./rutas/respuestas.js";
 import { rutasSeleccion } from "./rutas/seleccion.js";
+import { rutasUsuarios } from "./rutas/usuarios.js";
 import type { Calculadora } from "./seleccion/calculadora.js";
-import { Sesiones } from "./sesion.js";
+import { type Entorno, Sesiones } from "./sesion.js";
 
-export function crearApp(o: { bd: Bd; cifrado: Cifrado; motor: Motor; calculadora: Calculadora; config: Config; carpetaWeb: string | null }): Hono {
-  const { bd, config } = o;
+export interface Partes {
+  bd: Bd; cifrado: Cifrado; motor: Motor; calculadora: Calculadora; meta: ClienteMeta; vigilante: Vigilante; config: Config; carpetaWeb: string | null;
+}
+
+const COMUN = 32 * 1024;
+// Estas rutas reciben archivos y ponen su propio límite.
+const CON_ARCHIVO = /^\/api\/(bajas\/importar|imagenes)$/;
+
+export function crearApp(o: Partes): Hono {
+  const { bd, cifrado, calculadora, meta, config } = o;
   const sesiones = new Sesiones(bd, config);
   const app = new Hono();
 
@@ -46,7 +60,9 @@ export function crearApp(o: { bd: Bd; cifrado: Cifrado; motor: Motor; calculador
     }
   });
 
-  const api = new Hono();
+  app.route("/avisos/meta", rutasAvisos({ bd, cifrado, vigilante: o.vigilante }));
+
+  const api = new Hono<Entorno>();
   api.use(async (c, sigue) => {
     c.header("Cache-Control", "no-store");
     // Otro sitio no puede mandar cambios con la sesión del usuario.
@@ -57,9 +73,13 @@ export function crearApp(o: { bd: Bd; cifrado: Cifrado; motor: Motor; calculador
     }
     await sigue();
   });
-  api.use(bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ error: "La solicitud es demasiado grande." }, 413) }));
+  const limite = bodyLimit({ maxSize: COMUN, onError: (c) => c.json({ error: "La solicitud es demasiado grande." }, 413) });
+  api.use((c, sigue) => (CON_ARCHIVO.test(c.req.path) ? sigue() : limite(c, sigue)));
 
-  api.get("/sesion", async (c) => c.json({ activa: await sesiones.activa(c) }));
+  api.get("/sesion", async (c) => {
+    const quien = await sesiones.quien(c);
+    return c.json({ activa: quien !== null, nombre: quien?.nombre ?? null, permiso: quien?.permiso ?? null });
+  });
   api.post("/sesion", async (c) => {
     const d = await leerCuerpo(c, z.object({ usuario: z.string().min(1).max(200), clave: z.string().min(1).max(500) }));
     const r = await sesiones.entrar(c, d.usuario, d.clave);
@@ -75,10 +95,14 @@ export function crearApp(o: { bd: Bd; cifrado: Cifrado; motor: Motor; calculador
 
   // De aquí en adelante todo exige sesión.
   api.use(sesiones.exigir());
-  api.route("/conexion", rutasConexion({ bd, cifrado: o.cifrado, limenkaUrl: config.limenkaUrl }));
+  api.route("/conexion", rutasConexion({ bd, cifrado, limenkaUrl: config.limenkaUrl }));
   api.route("/descargas", rutasDescargas({ bd, motor: o.motor }));
   api.route("/datos", rutasDatos({ bd }));
-  api.route("/seleccion", rutasSeleccion({ bd, calculadora: o.calculadora }));
+  api.route("/seleccion", rutasSeleccion({ bd, calculadora }));
+  api.route("/usuarios", rutasUsuarios({ bd, adminUsuario: config.adminUsuario }));
+  api.route("/numeros", rutasNumeros({ bd, cifrado, meta }));
+  api.route("/respuestas", rutasRespuestas({ bd }));
+  api.route("/bajas", rutasBajas({ bd, calculadora }));
   api.all("*", (c) => c.json({ error: "No existe esa ruta." }, 404));
   app.route("/api", api);
 

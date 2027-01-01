@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { z } from "zod";
+import { z } from "zod";
 
 export async function leerCuerpo<T extends z.ZodType>(c: Context, esquema: T): Promise<z.output<T>> {
   const crudo: unknown = await c.req.json().catch(() => {
@@ -14,3 +14,9 @@ export function validar<T extends z.ZodType>(esquema: T, crudo: unknown): z.outp
   if (!r.success) throw new HTTPException(400, { message: r.error.issues[0]?.message ?? "La solicitud no es válida." });
   return r.data;
 }
+
+const identificador = z.coerce.number().int().positive().max(2_147_483_647);
+export const numeroDeRuta = (c: Context, nombre: string): number => validar(identificador, c.req.param(nombre));
+
+/** Para buscar con "like" lo que se escribió, tal cual. */
+export const escapar = (t: string) => t.replace(/[\\%_]/g, "\\$&");

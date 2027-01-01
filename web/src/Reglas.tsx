@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { type Ajustes, api } from "./api";
-import { mensajeDe, useEstado } from "./estado";
+import { mensajeDe, useEstado, usePermiso } from "./estado";
 import { Aviso, Elegir, Pagina } from "./piezas";
 import { Avisos } from "./Seleccion";
 
@@ -22,7 +22,7 @@ const FIJAS: [string, string[]][] = [
   ]],
   ["Espera sin seguimiento de una persona", [
     "Leads y oportunidades, 30 días. Clientes, 90 días.",
-    "Una plantilla del ejecutivo detiene 15 días.",
+    "Una plantilla del ejecutivo detiene 15 días. Un mensaje de campaña, 30.",
     "Un registro o una cotización nueva detiene 30 días. Si es cliente y nunca tuvo seguimiento, 90.",
     "Los avisos automáticos de Limenka no cuentan, aunque digan “Seguimiento automático”.",
   ]],
@@ -53,6 +53,7 @@ export function Reglas() {
   const [guardando, setGuardando] = useState(false);
   const cambiar = (c: Partial<Ajustes>) => setV({ ...v, ...c });
   const sinCambios = igual(v, ajustes);
+  const { admin } = usePermiso();
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
@@ -88,7 +89,7 @@ export function Reglas() {
           <form className="contents" onSubmit={(e) => void guardar(e)}>
             <CardHeader>
               <CardTitle><h2>Lo que puedes cambiar</h2></CardTitle>
-              <CardDescription>Al guardar, la lista se vuelve a calcular.</CardDescription>
+              <CardDescription>{admin ? "Al guardar, la lista se vuelve a calcular." : "Solo un administrador puede guardar cambios."}</CardDescription>
             </CardHeader>
             <CardContent>
               <FieldGroup>
@@ -110,7 +111,7 @@ export function Reglas() {
               </FieldGroup>
             </CardContent>
             <CardFooter className="gap-2">
-              <Button type="submit" disabled={guardando || sinCambios}>{guardando && <Spinner data-icon="inline-start" />}{guardando ? "Guardando…" : "Guardar y recalcular"}</Button>
+              <Button type="submit" disabled={guardando || sinCambios || !admin}>{guardando && <Spinner data-icon="inline-start" />}{guardando ? "Guardando…" : "Guardar y recalcular"}</Button>
               {!sinCambios && !guardando && <Button type="button" variant="ghost" onClick={() => setV(ajustes)}>Descartar cambios</Button>}
             </CardFooter>
           </form>

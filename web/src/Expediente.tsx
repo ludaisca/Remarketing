@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Decision, type Motivo } from "./api";
-import { mensajeDe } from "./estado";
+import { mensajeDe, usePermiso } from "./estado";
 import { diaCalendario, frase, numero, telefono, titulo } from "./formato";
 import { Renglon, Seccion } from "./historial";
 import { Aviso, Confirmar, EtiquetaTipo } from "./piezas";
@@ -33,6 +33,7 @@ const unir = (...t: (string | null | undefined)[]) => t.filter((x) => x && x !==
 
 /** Todo lo que se sabe de un teléfono y por qué entra o queda fuera. */
 export function Expediente({ clave, alCambiar }: { clave: string; alCambiar?: () => void }) {
+  const { edita } = usePermiso();
   const [d, setD] = useState<Detalle>();
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -92,7 +93,7 @@ export function Expediente({ clave, alCambiar }: { clave: string; alCambiar?: ()
         <p className="text-muted-foreground">
           Lo representa su {r.tipo === "lead" ? "registro" : r.tipo === "oportunidad" ? "cotización" : "registro de cliente"} del {dia(r.dia)}: {frase(r.categoria)}, {titulo(r.esfera)}, {titulo(r.ejecutivo)}.
         </p>
-        {d.telefono && (
+        {edita && d.telefono && (
           <div>
             <Button variant="outline" size="sm" disabled={guardando} onClick={() => setPreguntando(true)}>
               {bloqueado ? <RotateCcwIcon data-icon="inline-start" /> : <BanIcon data-icon="inline-start" />}{bloqueado ? "Quitar No contactar" : "Marcar No contactar"}

@@ -14,7 +14,7 @@ export const MOTIVOS = {
   numero_inexistente: "telefono",
   no_contactar: "exclusion", no_es_del_ramo: "exclusion", lead_inactivo: "exclusion",
   pedido_en_curso: "exclusion", compra_reciente: "exclusion", ya_compro: "exclusion", no_interesa: "exclusion",
-  actividad_reciente: "plazo", plantilla_reciente: "plazo", registro_reciente: "plazo",
+  actividad_reciente: "plazo", plantilla_reciente: "plazo", campana_reciente: "plazo", registro_reciente: "plazo",
   fuera_del_plan: "plan",
 } as const;
 export type Motivo = keyof typeof MOTIVOS;
@@ -50,6 +50,8 @@ export interface Bloqueo { activo: boolean; detalle: string; nota: string | null
 export interface Expediente {
   problema: ProblemaTelefono | null;
   bloqueo: Bloqueo | null;
+  /** Día del último mensaje de campaña que recibió. */
+  campana: string | null;
   contactos: Contacto[]; cotizaciones: Cotizacion[]; pedidos: Pedido[]; seguimientos: Seguimiento[];
 }
 
@@ -78,6 +80,7 @@ export interface Decision {
 }
 
 const DIAS_PLANTILLA = 15;
+const DIAS_CAMPANA = 30;
 const DIAS_PLAZO: Record<Tipo, number> = { lead: 30, oportunidad: 30, cliente: 90 };
 const DIAS_COMPRA = 90;
 const DIAS_PEDIDO_VIGENTE = 365;
@@ -177,6 +180,9 @@ export function decidir(x: Expediente, hoy: string, ajustes: Ajustes): Decision 
   const plantilla = notas.find((n) => n.clase === "plantilla");
   if (plantilla && entre(plantilla.dia, hoy) < DIAS_PLANTILLA) {
     poner("plantilla_reciente", `El ejecutivo le envió una plantilla ${hace(entre(plantilla.dia, hoy))}; se esperan ${DIAS_PLANTILLA} días`, sumarDias(plantilla.dia, DIAS_PLANTILLA), plantilla.texto);
+  }
+  if (x.campana && entre(x.campana, hoy) < DIAS_CAMPANA) {
+    poner("campana_reciente", `Recibió un mensaje de campaña ${hace(entre(x.campana, hoy))}; se esperan ${DIAS_CAMPANA} días`, sumarDias(x.campana, DIAS_CAMPANA));
   }
   if (ultimoRegistro) {
     const espera = persona ? DIAS_PLAZO.lead : plazo;

@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -10,37 +10,51 @@ import { Armazon, Marca } from "./Armazon";
 import { api, SESION_TERMINADA } from "./api";
 import { Datos } from "./Datos";
 import { Descargas } from "./Descargas";
-import { mensajeDe, ProveedorDeEstado } from "./estado";
+import { ContextoYo, mensajeDe, ProveedorDeEstado, type Yo } from "./estado";
 import { Aviso } from "./piezas";
 import { useRuta, useTituloDePagina } from "./ruta";
 import { Seleccion } from "./Seleccion";
+import { Usuarios } from "./Usuarios";
+import { Bajas } from "./whatsapp/Bajas";
+import { Numeros } from "./whatsapp/Numeros";
+import { Respuestas } from "./whatsapp/Respuestas";
+
+const quienSoy = () => api<{ activa: boolean } & Yo>("/sesion").then((s) => (s.activa ? { nombre: s.nombre, permiso: s.permiso } : null), () => null);
 
 export function App() {
-  const [sesion, setSesion] = useState<"revisando" | "activa" | "cerrada">("revisando");
+  // undefined: todavía no se sabe; null: nadie ha entrado.
+  const [yo, setYo] = useState<Yo | null>();
 
   useEffect(() => {
-    api<{ activa: boolean }>("/sesion").then((s) => setSesion(s.activa ? "activa" : "cerrada"), () => setSesion("cerrada"));
-    const terminada = () => setSesion("cerrada");
+    void quienSoy().then(setYo);
+    const terminada = () => setYo(null);
     window.addEventListener(SESION_TERMINADA, terminada);
     return () => window.removeEventListener(SESION_TERMINADA, terminada);
   }, []);
 
-  if (sesion === "revisando") return null;
+  if (yo === undefined) return null;
   return (
     <TooltipProvider>
-      {sesion === "cerrada" ? <Entrar alEntrar={() => setSesion("activa")} /> : (
-        <ProveedorDeEstado>
-          <Armazon alSalir={() => void api("/sesion", { metodo: "DELETE" }).then(() => setSesion("cerrada"), () => {})}><Pantalla /></Armazon>
-        </ProveedorDeEstado>
+      {yo === null ? <Entrar alEntrar={() => void quienSoy().then(setYo)} /> : (
+        <ContextoYo value={yo}>
+          <ProveedorDeEstado>
+            <Armazon alSalir={() => void api("/sesion", { metodo: "DELETE" }).then(() => setYo(null), () => {})}><Pantalla /></Armazon>
+          </ProveedorDeEstado>
+        </ContextoYo>
       )}
       <Toaster position="bottom-center" />
     </TooltipProvider>
   );
 }
 
+const PANTALLAS: Record<string, () => ReactNode> = {
+  datos: Datos, descargas: Descargas, numeros: Numeros, respuestas: Respuestas, bajas: Bajas, usuarios: Usuarios,
+};
+
 function Pantalla() {
   const { camino } = useRuta();
-  return camino.startsWith("/datos") ? <Datos /> : camino.startsWith("/descargas") ? <Descargas /> : <Seleccion />;
+  const Cual = PANTALLAS[camino.split("/")[1] ?? ""] ?? Seleccion;
+  return <Cual />;
 }
 
 function Entrar({ alEntrar }: { alEntrar: () => void }) {
@@ -68,7 +82,7 @@ function Entrar({ alEntrar }: { alEntrar: () => void }) {
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <CardTitle className="text-lg"><h1>Entra a Remarketing</h1></CardTitle>
-          <CardDescription>A quién escribirle por WhatsApp, según los datos de Limenka.</CardDescription>
+          <CardDescription>Campañas de WhatsApp con los datos de Limenka.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={(e) => void enviar(e)}>

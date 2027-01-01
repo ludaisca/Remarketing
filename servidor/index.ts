@@ -5,6 +5,8 @@ import { conectar, migrar } from "./bd.js";
 import { Cifrado } from "./cifrado.js";
 import { leerConfig } from "./config.js";
 import { Motor } from "./limenka/motor.js";
+import { ClienteMeta } from "./meta/cliente.js";
+import { Vigilante } from "./meta/vigilante.js";
 import { Calculadora } from "./seleccion/calculadora.js";
 
 const config = leerConfig();
@@ -15,11 +17,14 @@ if (nuevas.length) console.log("[bd] migraciones aplicadas:", nuevas.join(", "))
 const cifrado = new Cifrado(config.claveCifrado);
 const motor = new Motor({ bd, bdUrl: config.bdUrl, cifrado, limenkaUrl: config.limenkaUrl, simultaneas: config.limenkaSimultaneas });
 const calculadora = new Calculadora({ bd, bdUrl: config.bdUrl });
-const app = crearApp({ bd, cifrado, motor, calculadora, config, carpetaWeb: fileURLToPath(new URL("./web", import.meta.url)) });
+const meta = new ClienteMeta({ url: config.metaUrl });
+const vigilante = new Vigilante({ bd, bdUrl: config.bdUrl, cifrado, meta });
+const app = crearApp({ bd, cifrado, motor, calculadora, meta, vigilante, config, carpetaWeb: fileURLToPath(new URL("./web", import.meta.url)) });
 
 const servidor = serve({ fetch: app.fetch, port: config.puerto, hostname: "0.0.0.0" }, (i) => console.log(`[http] escuchando en ${i.port}`));
 motor.iniciar();
 calculadora.iniciar();
+vigilante.iniciar();
 
 let cerrando = false;
 async function cerrar(senal: string) {
@@ -29,7 +34,7 @@ async function cerrar(senal: string) {
   // Docker mata el proceso a los 10 s; lo que falte se reanuda.
   setTimeout(() => process.exit(0), 9000).unref();
   servidor.close();
-  await Promise.all([motor.detener(), calculadora.detener()]);
+  await Promise.all([motor.detener(), calculadora.detener(), vigilante.detener()]);
   await bd.end({ timeout: 3 });
   process.exit(0);
 }

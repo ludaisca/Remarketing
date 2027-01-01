@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "./api";
-import { mensajeDe, useEstado } from "./estado";
+import { mensajeDe, useEstado, usePermiso } from "./estado";
 import { diaCalendario, fechaHora, numero } from "./formato";
 import { Pagina } from "./piezas";
 import { GRUPOS, MOTIVOS, TURNOS } from "./reglas-texto";
@@ -15,6 +15,7 @@ const MENSAJES_DEL_PLAN = 65_000;
 
 export function Resumen() {
   const { seleccion, calculando, refrescarSeleccion } = useEstado();
+  const { admin } = usePermiso();
   const [pidiendo, setPidiendo] = useState(false);
   const estado = seleccion!;
   const c = estado.calculo!;
@@ -38,7 +39,7 @@ export function Resumen() {
   return (
     <Pagina
       titulo="Resumen"
-      acciones={<Button variant="outline" disabled={calculando || pidiendo} onClick={() => void calcular()}><RefreshCwIcon data-icon="inline-start" />Volver a calcular</Button>}
+      acciones={admin && <Button variant="outline" disabled={calculando || pidiendo} onClick={() => void calcular()}><RefreshCwIcon data-icon="inline-start" />Volver a calcular</Button>}
     >
       <Avisos />
       <p className="text-sm text-muted-foreground">

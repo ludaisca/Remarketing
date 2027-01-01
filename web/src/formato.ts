@@ -67,3 +67,5 @@ export const frase = (t: string | null | undefined): string => {
   const base = limpio === limpio.toUpperCase() ? limpio.toLowerCase() : limpio;
   return base.charAt(0).toUpperCase() + base.slice(1);
 };
+
+export const cuantos = (n: number, uno: string, varios: string) => `${numero(n)} ${n === 1 ? uno : varios}`;

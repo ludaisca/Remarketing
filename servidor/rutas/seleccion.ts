@@ -2,16 +2,16 @@ import { Hono } from "hono";
 import type { Fragment } from "postgres";
 import { z } from "zod";
 import type { Bd } from "../bd.js";
+import { bloquear } from "../seleccion/bloqueos.js";
 import { type Calculadora, leerAjustes, paraReglas } from "../seleccion/calculadora.js";
 import { FAMILIAS } from "../seleccion/categorias.js";
 import { leerExpedientes } from "../seleccion/expedientes.js";
 import { leerNota } from "../seleccion/notas.js";
 import { decidir, MOTIVOS } from "../seleccion/reglas.js";
-import { leerCuerpo, validar } from "./comun.js";
+import { escapar, leerCuerpo, numeroDeRuta, validar } from "./comun.js";
 import { digitosDeTelefono } from "./datos.js";
 
 const CASOS = 100;
-const identificador = z.coerce.number().int().positive().max(2_147_483_647);
 const clave = z.string().regex(/^([2-9]\d{9}|c:.{1,100})$/, "Ese teléfono no es válido.");
 const opcion = z.string().max(200).optional().transform((v) => v || undefined);
 const meses = (minimo: number, maximo: number) => z.number().int().min(minimo).max(maximo).nullable();
@@ -23,8 +23,6 @@ const consulta = z.object({
   tipo: opcion, familia: opcion, esfera: opcion, motivo: opcion,
   turno: z.coerce.number().int().min(1).max(8).optional().or(z.literal("").transform(() => undefined)),
 });
-
-const escapar = (t: string) => t.replace(/[\\%_]/g, "\\$&");
 
 export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calculadora }): Hono {
   const app = new Hono();
@@ -134,20 +132,13 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
     const t = validar(clave, c.req.param("telefono"));
     const d = await leerCuerpo(c, z.object({ activo: z.boolean() }));
     if (t.startsWith("c:")) return c.json({ error: "Ese contacto no tiene un teléfono válido." }, 400);
-    const detalle = d.activo ? "Se marcó en la app como No contactar" : "Se quitó en la app la marca No contactar";
-    await bd.begin(async (tx) => {
-      await tx`
-        insert into bloqueos (telefono, activo, origen, detalle) values (${t}, ${d.activo}, 'persona', ${detalle})
-        on conflict (telefono) do update set activo = excluded.activo, origen = 'persona', detalle = excluded.detalle, nota = null, cambiado_en = now()`;
-      if (!d.activo) return;
-      // Sale de inmediato; el siguiente cálculo completa la lista.
-      const razon = { motivo: "no_contactar", detalle, nota: null, libre: null };
-      await tx`
-        update telefonos set turno = null, adelantado = false, motivo = 'no_contactar', libre = null, razones = ${tx.json([razon])} || razones
-        where clave = ${t} and motivo is distinct from 'no_contactar'`;
-      await tx`delete from lista_telefonos where telefono = ${t} and dia >= ${calculadora.hoy()}`;
-    });
-    if (!d.activo) await calculadora.pedir();
+    if (d.activo) await bloquear(bd, calculadora.hoy(), [{ telefono: t, origen: "persona", detalle: "Se marcó en la app como No contactar", nota: null }]);
+    else {
+      await bd`
+        insert into bloqueos (telefono, activo, origen, detalle) values (${t}, false, 'persona', 'Se quitó en la app la marca No contactar')
+        on conflict (telefono) do update set activo = false, origen = 'persona', detalle = excluded.detalle, nota = null, cambiado_en = now()`;
+      await calculadora.pedir();
+    }
     return c.json({ ok: true });
   });
 
@@ -186,7 +177,7 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
   });
 
   app.get("/revisiones/:id", async (c) => {
-    const id = validar(identificador, c.req.param("id"));
+    const id = numeroDeRuta(c, "id");
     const [r] = await bd`select id, origen, dia::text, creada_en from revisiones where id = ${id}`;
     if (!r) return c.json({ error: "No existe esa revisión." }, 404);
     const casos = await bd`
@@ -195,8 +186,8 @@ export function rutasSeleccion({ bd, calculadora }: { bd: Bd; calculadora: Calcu
   });
 
   app.put("/revisiones/:id/casos/:posicion", async (c) => {
-    const id = validar(identificador, c.req.param("id"));
-    const posicion = validar(identificador, c.req.param("posicion"));
+    const id = numeroDeRuta(c, "id");
+    const posicion = numeroDeRuta(c, "posicion");
     const d = await leerCuerpo(c, z.object({
       veredicto: z.enum(["bien", "mal"]).nullable(),
       comentario: z.string().max(1000, "El comentario es demasiado largo.").nullable().transform((t) => t?.trim() || null),
