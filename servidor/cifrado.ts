@@ -34,6 +34,18 @@ export function firmaValida(cuerpo: Uint8Array, secreto: string, cabecera: strin
   return cabecera !== undefined && iguales(cabecera, `sha256=${createHmac("sha256", secreto).update(cuerpo).digest("hex")}`);
 }
 
+/**
+ * La de Colibly: "t=<segundos>,v1=<hex>" de «segundos.cuerpo». Trae dos v1 mientras se cambia el
+ * secreto. Una de hace más de cinco minutos puede ser un aviso viejo que alguien repite.
+ */
+export function firmaDeColiblyValida(cuerpo: Uint8Array, secreto: string, cabecera: string | undefined, ahora = Date.now()): boolean {
+  const partes = (cabecera ?? "").split(",").map((p) => p.trim().split("=") as [string, string | undefined]);
+  const t = partes.find(([k]) => k === "t")?.[1];
+  if (!t || !(Math.abs(ahora / 1000 - Number(t)) <= 300)) return false;
+  const firma = createHmac("sha256", secreto).update(`${t}.`).update(cuerpo).digest("hex");
+  return partes.some(([k, v]) => k === "v1" && v !== undefined && iguales(v, firma));
+}
+
 const derivar = (clave: string, sal: Buffer) =>
   new Promise<Buffer>((listo, falla) => scrypt(clave, sal, 32, { N: 32_768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (e, h) => (e ? falla(e) : listo(h))));
 

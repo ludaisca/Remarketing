@@ -20,6 +20,7 @@ export interface Config {
   limenkaSimultaneas: number;
   metaUrl: string;
   googleUrl: string;
+  coliblyUrl: string;
   cookieSegura: boolean;
 }
 
@@ -36,6 +37,7 @@ export function leerConfig(): Config {
     // La versión de la API se cambia aquí; Meta retira la v25.0 en julio de 2028.
     metaUrl: (process.env.META_URL || "https://graph.facebook.com/v25.0").replace(/\/+$/, ""),
     googleUrl: (process.env.GOOGLE_URL || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, ""),
+    coliblyUrl: (process.env.COLIBLY_URL || "https://crm.colibly.com/api/v1").replace(/\/+$/, ""),
     cookieSegura: process.env.COOKIE_SEGURA !== "no",
   };
 }

@@ -1,9 +1,10 @@
-import { type Bd, conCandado } from "../bd.js";
-import type { Cifrado } from "../cifrado.js";
+import { conCandado } from "../bd.js";
+import { abrirColibly } from "../colibly/cuenta.js";
 import { FallaDeIA } from "../ia/google.js";
 import { type IA, SOLA } from "../ia/ia.js";
-import { type ClienteMeta, MetaNoDisponible, MetaRechazo } from "../meta/cliente.js";
+import { MetaNoDisponible, MetaRechazo } from "../meta/cliente.js";
 import { abrirApp } from "../meta/numeros.js";
+import type { Conexiones } from "../salida.js";
 import { guardarAdjunto, MAXIMO_RECIBIDO } from "./archivos.js";
 import { tocarChat } from "./guardar.js";
 import { calificar, transcribir } from "./ia.js";
@@ -17,11 +18,11 @@ const MINUTOS_DE_CALMA = 3;
 
 /**
  * Lo que se hace con cada mensaje después de recibirlo: bajar su archivo de
- * Meta y, si un administrador lo encendió, transcribir las notas de voz y
+ * Meta o de Colibly y, si un administrador lo encendió, transcribir las notas de voz y
  * calificar las conversaciones.
  */
 export class Ayudante {
-  readonly #o: { bd: Bd; bdUrl: string; cifrado: Cifrado; meta: ClienteMeta; ia: IA; calma?: number };
+  readonly #o: Conexiones & { bdUrl: string; ia: IA; calma?: number };
   // Lo que la IA no pudo: no se vuelve a pagar hasta que haya algo nuevo.
   readonly #sinRemedio = new Set<string>();
   #reloj: NodeJS.Timeout | undefined;
@@ -29,7 +30,7 @@ export class Ayudante {
   #otra = false;
   #parando = false;
 
-  constructor(opciones: { bd: Bd; bdUrl: string; cifrado: Cifrado; meta: ClienteMeta; ia: IA; calma?: number }) {
+  constructor(opciones: Conexiones & { bdUrl: string; ia: IA; calma?: number }) {
     this.#o = opciones;
   }
 
@@ -63,9 +64,9 @@ export class Ayudante {
 
   async #turno(): Promise<void> {
     const { bd } = this.#o;
-    const pendientes = () => bd<{ id: string; medio: string; archivo: string | null; numero_id: string; telefono: string; app: number }[]>`
-      select m.id, m.medio, m.archivo, m.numero_id, m.telefono, n.app from mensajes m join numeros n on n.id = m.numero_id join meta_apps a on a.id = n.app
-      where m.medio is not null and m.adjunto is null and m.intentos < ${INTENTOS} and a.problema is null and m.recibido_en > now() - interval '7 days'
+    const pendientes = () => bd<{ id: string; medio: string; archivo: string | null; numero_id: string; telefono: string; app: number | null }[]>`
+      select m.id, m.medio, m.archivo, m.numero_id, m.telefono, n.app from mensajes m join numeros n on n.id = m.numero_id left join meta_apps a on a.id = n.app left join colibly c on n.via = 'colibly'
+      where m.medio is not null and m.adjunto is null and m.intentos < ${INTENTOS} and coalesce(a.problema, c.problema) is null and m.recibido_en > now() - interval '7 days'
         and now() >= m.recibido_en + make_interval(mins => m.intentos * m.intentos * 5)
       order by m.recibido_en desc limit ${POR_TURNO}`;
     const [[ajustes], hay] = await Promise.all([
@@ -96,12 +97,13 @@ export class Ayudante {
     });
   }
 
-  async #bajar(m: { id: string; medio: string; archivo: string | null; numero_id: string; telefono: string; app: number }): Promise<void> {
-    const { bd, cifrado, meta } = this.#o;
-    const a = await abrirApp(bd, cifrado, m.app);
-    if (!a) return;
+  async #bajar(m: { id: string; medio: string; archivo: string | null; numero_id: string; telefono: string; app: number | null }): Promise<void> {
+    const { bd, cifrado, meta, colibly } = this.#o;
+    const a = m.app === null ? null : await abrirApp(bd, cifrado, m.app);
+    const c = m.app === null ? await abrirColibly(bd, cifrado) : null;
+    if (!a && !c) return;
     try {
-      const { mime, bytes } = await meta.bajar(a.token, m.medio, MAXIMO_RECIBIDO);
+      const { mime, bytes } = await (a ? meta.bajar(a.token, m.medio, MAXIMO_RECIBIDO) : colibly.bajar(c!.llave, m.medio, MAXIMO_RECIBIDO));
       const adjunto = await guardarAdjunto(bd, { mime, nombre: m.archivo, bytes });
       await bd`update mensajes set adjunto = ${adjunto} where id = ${m.id}`;
     } catch (error) {

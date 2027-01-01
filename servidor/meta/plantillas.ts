@@ -79,22 +79,14 @@ export async function refrescarPlantillas(bd: Bd, meta: ClienteMeta, token: stri
   }
 }
 
-/** Manda la plantilla aprobada a un solo teléfono. */
-export async function enviarPlantilla(
-  meta: ClienteMeta, token: string, o: { numero: string; telefono: string; plantilla: string; persona: string; contenido: Contenido; imagen: Archivo | null },
-): Promise<Json> {
-  const medio = o.imagen ? await meta.subir(token, o.numero, { ...o.imagen, nombre: o.imagen.mime === "image/png" ? "arte.png" : "arte.jpg" }) : null;
-  return meta.pedir("POST", `${o.numero}/messages`, {
-    token,
-    cuerpo: {
-      messaging_product: "whatsapp", recipient_type: "individual", to: `52${o.telefono}`, type: "template",
-      template: {
-        name: o.plantilla, language: { code: IDIOMA },
-        components: [
-          ...(medio ? [{ type: "header", parameters: [{ type: "image", image: { id: medio } }] }] : []),
-          ...(cuerpoCon(o.contenido) ? [{ type: "body", parameters: [{ type: "text", parameter_name: "nombre", text: o.persona }] }] : []),
-        ],
-      },
-    },
-  });
-}
+/** Lo que se le manda a Meta para que entregue una plantilla aprobada. `medio` es la imagen ya subida. */
+export const mensajeDePlantilla = (o: { plantilla: string; persona: string; contenido: Contenido; medio: string | null }): Json => ({
+  type: "template",
+  template: {
+    name: o.plantilla, language: { code: IDIOMA },
+    components: [
+      ...(o.medio ? [{ type: "header", parameters: [{ type: "image", image: { id: o.medio } }] }] : []),
+      ...(cuerpoCon(o.contenido) ? [{ type: "body", parameters: [{ type: "text", parameter_name: "nombre", text: o.persona }] }] : []),
+    ],
+  },
+});

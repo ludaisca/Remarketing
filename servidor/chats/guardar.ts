@@ -1,5 +1,4 @@
 import type { Bd } from "../bd.js";
-import { leer, MetaNoDisponible } from "../meta/cliente.js";
 import type { bloquear } from "../seleccion/bloqueos.js";
 
 export type Sql = Parameters<typeof bloquear>[0];
@@ -24,20 +23,18 @@ export async function tocarChat(bd: Sql, numero: string, telefono: string): Prom
   await bd`update conversaciones set cambio_en = clock_timestamp() where numero_id = ${numero} and telefono = ${telefono}`;
 }
 
-/** Guarda un mensaje que Meta aceptó. */
+/** Guarda un mensaje que WhatsApp aceptó. */
 export async function guardarSaliente(bd: Bd, m: {
-  respuesta: Record<string, unknown>; numero: string; telefono: string; tipo: string; texto: string | null; autor: string; prueba?: boolean; adjunto?: string | null; archivo?: string | null;
-}): Promise<string> {
-  const id = leer.texto(leer.objeto((Array.isArray(m.respuesta.messages) ? m.respuesta.messages : [])[0]).id);
-  if (!id) throw new MetaNoDisponible("Meta aceptó el mensaje pero no dio su identificador.");
+  id: string; numero: string; telefono: string; tipo: string; texto: string | null; autor: string; fecha?: Date; prueba?: boolean; adjunto?: string | null; archivo?: string | null;
+}): Promise<void> {
   // WhatsApp cuenta en segundos: con milésimas, lo que contesten enseguida quedaría antes.
-  const fecha = new Date(Math.floor(Date.now() / 1000) * 1000);
+  const fecha = new Date(Math.floor((m.fecha?.getTime() ?? Date.now()) / 1000) * 1000);
   await bd.begin(async (tx) => {
+    // Colibly avisa de todo lo que sale y a veces llega antes que su respuesta: aquí se sabe quién lo mandó.
     await tx`
-      insert into mensajes (id, numero_id, telefono, entra, tipo, texto, prueba, estado, fecha, autor, adjunto, archivo)
-      values (${id}, ${m.numero}, ${m.telefono}, false, ${m.tipo}, ${m.texto}, ${m.prueba ?? false}, 'aceptado', ${fecha}, ${m.autor}, ${m.adjunto ?? null}, ${m.archivo ?? null})
-      on conflict (id) do nothing`;
-    await anotarEnChat(tx, { id, numero: m.numero, telefono: m.telefono, nombre: null, entra: false, fecha });
+      insert into mensajes as m (id, numero_id, telefono, entra, tipo, texto, prueba, estado, fecha, autor, adjunto, archivo)
+      values (${m.id}, ${m.numero}, ${m.telefono}, false, ${m.tipo}, ${m.texto}, ${m.prueba ?? false}, 'aceptado', ${fecha}, ${m.autor}, ${m.adjunto ?? null}, ${m.archivo ?? null})
+      on conflict (id) do update set tipo = excluded.tipo, texto = excluded.texto, prueba = excluded.prueba, autor = excluded.autor`;
+    await anotarEnChat(tx, { id: m.id, numero: m.numero, telefono: m.telefono, nombre: null, entra: false, fecha });
   });
-  return id;
 }

@@ -1,4 +1,4 @@
-import { ArrowRightIcon, CheckIcon, MessagesSquareIcon, RefreshCwIcon } from "lucide-react";
+import { ArrowRightIcon, MessagesSquareIcon, RefreshCwIcon } from "lucide-react";
 import { cn } from "cn";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { api } from "./api";
 import { mensajeDe, useEstado, useLectura, usePermiso } from "./estado";
 import { cuantos, diaCalendario, diaLargo, fechaHora, numero } from "./formato";
+import { Pasos } from "./Pasos";
 import { Aviso, Pagina } from "./piezas";
 import { GRUPOS, MOTIVOS, TURNOS } from "./reglas-texto";
 import { Enlace } from "./ruta";
@@ -17,7 +18,7 @@ import { Avisos } from "./Seleccion";
 const MENSAJES_DEL_PLAN = 65_000;
 const CASOS = 100;
 interface Dia { dia: string; llegaron: number; contestados: number }
-interface Datos { numeros: number; equipos: number; ia: boolean; copys: number; plantillas: number; revisados: number; dias: Dia[] }
+interface Datos { numeros: number; equipos: number; ia: boolean; copys: number; plantillas: number; elegidas: number; enviando: boolean; revisados: number; dias: Dia[] }
 
 export function Inicio() {
   const { seleccion, errorSeleccion, calculando, refrescarSeleccion, pulso } = useEstado();
@@ -98,38 +99,20 @@ function ListaDeHoy() {
   );
 }
 
-/** Lo que falta para mandar la primera campaña, leído del estado real de la app. */
+/** Lo que falta para mandar la primera campaña. */
 function Pendientes({ d }: { d: Datos }) {
-  const { admin } = usePermiso();
-  const pasos: { hecho: boolean; titulo: string; detalle: string; a: string; soloAdmin?: boolean }[] = [
-    { hecho: d.numeros > 0, titulo: "Conectar un número", detalle: d.numeros ? cuantos(d.numeros, "conectado", "conectados") : "Con tu app de Meta", a: "/numeros" },
-    { hecho: d.equipos > 0, titulo: "Agregar equipos", detalle: d.equipos ? `${cuantos(d.equipos, "equipo", "equipos")} con sus datos` : "Precio, fotos y lo que se puede decir", a: "/equipos" },
-    { hecho: d.ia, titulo: "Poner la llave de Google", detalle: d.ia ? "La IA está conectada" : "Para escribir mensajes y hacer artes", a: "/ia", soloAdmin: true },
-    { hecho: d.revisados >= CASOS, titulo: "Revisar 100 casos a mano", detalle: d.revisados >= CASOS ? "Muestra completa" : `${d.revisados} de ${CASOS} en la muestra más avanzada`, a: "/seleccion/revision" },
-    { hecho: d.plantillas > 0, titulo: "Tener un mensaje aprobado", detalle: d.plantillas ? cuantos(d.plantillas, "plantilla aprobada", "plantillas aprobadas") : d.copys ? `${cuantos(d.copys, "copy escrito", "copys escritos")}, falta que Meta apruebe uno` : "Se escribe en Copys y lo aprueba Meta", a: "/copys" },
-  ];
-  const hechos = pasos.filter((p) => p.hecho).length;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle><h2>Antes del primer envío</h2></CardTitle>
-        <CardDescription>{hechos === pasos.length ? "Todo listo. Falta encender los envíos, que es la siguiente etapa." : `${hechos} de ${pasos.length} listos`}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ol className="-mx-2 -mb-2 grid">
-          {pasos.map((p) => {
-            const cuerpo = (
-              <>
-                <span aria-hidden className={cn("flex size-5 shrink-0 items-center justify-center rounded-full border", p.hecho ? "border-transparent bg-primary text-primary-foreground" : "border-muted-foreground/50")}>{p.hecho && <CheckIcon className="size-3.5" />}</span>
-                <span className="min-w-0 flex-1 leading-snug"><span className={cn("block font-medium", p.hecho && "text-muted-foreground")}>{p.titulo}<span className="sr-only">{p.hecho ? ", listo" : ", pendiente"}</span></span><span className="block text-xs text-muted-foreground tabular-nums">{p.detalle}</span></span>
-              </>
-            );
-            const clase = "flex items-center gap-3 rounded-lg px-2 py-2";
-            return <li key={p.a}>{p.soloAdmin && !admin ? <div className={clase}>{cuerpo}</div> : <Enlace a={p.a} className={cn(clase, "outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50")}>{cuerpo}<ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /></Enlace>}</li>;
-          })}
-        </ol>
-      </CardContent>
-    </Card>
+    <Pasos
+      titulo="Antes del primer envío" listo={d.enviando ? "Los envíos están encendidos." : "Todo listo. Los envíos se encienden en Envíos."}
+      pasos={[
+        { hecho: d.numeros > 0, titulo: "Conectar un número", detalle: d.numeros ? cuantos(d.numeros, "conectado", "conectados") : "Directo con Meta o por Colibly", a: "/numeros" },
+        { hecho: d.equipos > 0, titulo: "Agregar equipos", detalle: d.equipos ? `${cuantos(d.equipos, "equipo", "equipos")} con sus datos` : "Precio, fotos y lo que se puede decir", a: "/equipos" },
+        { hecho: d.ia, titulo: "Poner la llave de Google", detalle: d.ia ? "La IA está conectada" : "Para escribir mensajes y hacer artes", a: "/ia", soloAdmin: true },
+        { hecho: d.revisados >= CASOS, titulo: "Revisar 100 casos a mano", detalle: d.revisados >= CASOS ? "Muestra completa" : `${d.revisados} de ${CASOS} en la muestra más avanzada`, a: "/seleccion/revision" },
+        { hecho: d.plantillas > 0, titulo: "Tener un mensaje aprobado", detalle: d.plantillas ? cuantos(d.plantillas, "plantilla aprobada", "plantillas aprobadas") : d.copys ? `${cuantos(d.copys, "copy escrito", "copys escritos")}, falta que Meta apruebe uno` : "Se escribe en Copys y lo aprueba Meta", a: "/copys" },
+        { hecho: d.elegidas > 0, titulo: "Elegir los mensajes que salen", detalle: d.elegidas ? cuantos(d.elegidas, "elegido", "elegidos") : "De los que Meta ya aprobó", a: "/envios/mensajes" },
+      ]}
+    />
   );
 }
 

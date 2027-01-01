@@ -2,7 +2,7 @@
 
 App independiente para el remarketing por WhatsApp con los datos comerciales de Limenka. Es un proyecto aparte de WAB: no comparte con él código, base de datos ni contenedor, y sus contactos no se cruzan con los de WAB. Hasta el 31 de diciembre de 2026 vivió en la carpeta `remarketing/` de ese repositorio.
 
-**Va a reemplazar a WAB y empieza de cero**: no se traen sus datos. Ya conecta números directo a Meta, recibe y contesta conversaciones, crea mensajes y artes, y manda pruebas al teléfono propio. **Todavía no envía campañas**: no hay ninguna función de envío masivo, y nada se contesta sin una persona.
+**Va a reemplazar a WAB y empieza de cero**: no se traen sus datos. Conecta números directo a Meta o por Colibly, recibe y contesta conversaciones, crea mensajes y artes, y manda la lista del día. **Los envíos nacen apagados**: nada sale hasta que un administrador los enciende, y nada se contesta sin una persona.
 
 - Fase 1 (hecha): descarga los datos de Limenka a tablas propias y permite consultarlos.
 - Fase 2 (hecha): reglas de la metodología, lista del día, motivo de cada exclusión y revisión manual de 100 casos.
@@ -10,7 +10,7 @@ App independiente para el remarketing por WhatsApp con los datos comerciales de 
 - Etapa 2 (hecha): catálogo de equipos y creador de copys con IA, hasta la aprobación de Meta.
 - Etapa 3 (hecha): creador de artes.
 - Chats y personalización (hecho): conversaciones completas, etiquetas, lectura del interés con IA, avisos y apariencia por usuario.
-- Etapa 4 (pendiente): envíos, apagados hasta que alguien los encienda.
+- Etapa 4 (hecha): envíos de la lista del día, apagados hasta que alguien los encienda, y Colibly como otro camino para conectar números.
 - Etapa 5 (pendiente): resultados.
 
 ## Cómo funciona la descarga
@@ -32,7 +32,7 @@ App independiente para el remarketing por WhatsApp con los datos comerciales de 
 - Las demás negativas en notas caducan: "no es del ramo" y "número equivocado" si después hubo una cotización; "ya compró" y "no le interesa" si después hubo una cotización o un registro nuevo.
 - **Orden:** oportunidades, clientes y leads de prioridad 1; luego lo mismo en prioridad 2; dentro de cada grupo, lo más reciente primero.
 - **Se calcula solo** al terminar cada descarga y al cambiar el día, o con "Volver a calcular". Con 214 mil contactos y 1.2 millones de seguimientos tarda unos 2 minutos, en el mismo proceso y sin congelar la pantalla. Mientras hay una descarga en curso, espera.
-- La lista es del siguiente día hábil (lunes a viernes). **No conoce los días festivos.**
+- La lista es del siguiente día hábil: de lunes a viernes, sin los descansos obligatorios de la Ley Federal del Trabajo (`tiempo.ts`).
 - La revisión guarda una copia de cada decisión, así que no cambia aunque se vuelva a calcular.
 
 ## Números de WhatsApp
@@ -44,6 +44,28 @@ La página *Números* trae la guía para conectar uno, paso a paso. Lo que convi
 - La app vuelve a leer sola calidad, límite y estado de las plantillas (`vigilante.ts`).
 - Quien contesta BAJA (o algo equivalente) queda en *No contactar* en todos los números. Ahí mismo se importa un CSV `telefono,tipo,fecha` con las bajas, los bloqueados y los últimos envíos de otro sistema.
 - Solo se puede mandar una prueba a un teléfono que le haya escrito a ese número en las últimas 24 horas.
+
+### Por Colibly
+
+Otro camino para los números que ya están en [Colibly](https://crm.colibly.com/docs/api) (`servidor/colibly`). Para el resto de la app, un número conectado así es igual a los demás: `salida.ts` decide por dónde sale cada mensaje.
+
+- Hace falta una llave de su API con los permisos `conversations:read`, `messages:send` y `webhooks:manage`. Se guarda cifrada. Hay una sola cuenta de Colibly.
+- **Al conectar un número, la app crea en Colibly su propio webhook**, solo con los números elegidos aquí. Los que ya existan no se tocan. Cada aviso se comprueba con su firma.
+- Lo que su API no permite: crear plantillas, mandarlas con imagen y mandar archivos. Tampoco dice si una plantilla trae cómo darse de baja, así que la pantalla pide comprobarlo.
+- Permite 120 peticiones por minuto: salen de una en una, con pausa.
+- Un mismo teléfono no puede estar conectado por los dos caminos.
+
+## Envíos
+
+`servidor/envios/cartero.ts` manda la lista del día, un mensaje a la vez y repartido en el horario. Lo que conviene saber antes de tocarlo:
+
+- **Nace apagado.** Solo un administrador lo enciende; un editor puede ponerlo en pausa. No deja encenderlo sin un número y un mensaje listos.
+- **Antes de cada mensaje vuelve a mirar todo** (`situacion.ts`): la baja, la respuesta o el envío de otro sistema que haya llegado un segundo antes ya cuenta.
+- **A nadie se le manda dos veces.** El envío se aparta en la base antes de mandarlo. Si no hubo respuesta de WhatsApp, queda como *incierto* y no se repite. Durante un despliegue conviven dos contenedores: un candado deja que solo uno mande.
+- **A quién le escribe cada número** (`reparto.ts`): a los grupos y esferas que se le elijan. Cada persona recibe un mensaje de su equipo y de su etapa; nunca uno de otro equipo. Si no hay uno, no se le manda nada y la pantalla dice cuál falta.
+- **Topes:** los de cada número, el total de *Reglas* y el límite de Meta. Con calidad media, la mitad.
+- **Un número se detiene solo** con calidad roja, con una restricción de Meta, si fallan demasiados mensajes o con un error que no se conoce (`codigos.ts`). Solo una persona lo reanuda. Una plantilla que Meta deja de aceptar sale de los envíos.
+- No manda con datos de Limenka de más de 3 días: sin ellos no se sabe a quién atiende ya un ejecutivo.
 
 ## Chats
 
@@ -90,9 +112,9 @@ React con [shadcn/ui](https://ui.shadcn.com/) sobre Base UI y Tailwind 4. El ser
 2. Variables (ver `.env.example`): `BD_CLAVE`, `CLAVE_CIFRADO`, `ADMIN_USUARIO`, `ADMIN_CLAVE`.
 3. Dominio en el servicio `remarketing`, con el puerto 4000: `https://<subdominio>:4000` (ese puerto es el interno; se entra por HTTPS normal).
 
-Después, entra y guarda el token de Limenka en la pantalla. Se cifra con `CLAVE_CIFRADO` y nunca se vuelve a mostrar. Si esa clave cambia, hay que volver a guardar el token de Limenka, las Apps de Meta y la llave de Google. Cambiar `ADMIN_CLAVE` cierra todas las sesiones.
+Después, entra y guarda el token de Limenka en la pantalla. Se cifra con `CLAVE_CIFRADO` y nunca se vuelve a mostrar. Si esa clave cambia, hay que volver a guardar el token de Limenka, las Apps de Meta y las llaves de Google y de Colibly. Cambiar `ADMIN_CLAVE` cierra todas las sesiones.
 
-Respalda el volumen `remarketing_bd`: los "No contactar", las revisiones, los ajustes, los números conectados, los usuarios, los copys, los artes, las conversaciones con sus archivos y las preferencias solo existen ahí. Lo demás se puede volver a bajar.
+Respalda el volumen `remarketing_bd`: los "No contactar", las revisiones, los ajustes, los números conectados, los usuarios, los copys, los artes, las conversaciones con sus archivos, el historial de envíos y las preferencias solo existen ahí. Lo demás se puede volver a bajar.
 
 ## Desarrollo
 
@@ -112,17 +134,19 @@ docker run --rm --network remarketing-pruebas -e BD_PRUEBAS=postgres://postgres:
   -v "$PWD":/app -w /app node:22-slim npm run probar
 ```
 
-Las pruebas usan un Limenka, un Meta y un Google simulados, con datos inventados (`META_URL` y `GOOGLE_URL` cambian a dónde se conecta). Nunca agregues respuestas reales, tokens ni datos de personas.
+Las pruebas usan un Limenka, un Meta, un Google y un Colibly simulados, con datos inventados (`META_URL`, `GOOGLE_URL` y `COLIBLY_URL` cambian a dónde se conecta). Nunca agregues respuestas reales, tokens ni datos de personas.
 
 | Carpeta | Contenido |
 |---|---|
 | `servidor/limenka` | Cliente del endpoint, tramos, motor de descarga y guardado |
 | `servidor/seleccion` | Teléfonos, equipos, lectura de notas, reglas y cálculo |
 | `servidor/meta` | Cliente de Meta, avisos firmados, plantillas y vigilante |
+| `servidor/colibly` | Cliente de Colibly, su cuenta y sus avisos |
+| `servidor/envios` | Reparto de la lista, cartero, frenos y nombres |
 | `servidor/chats` | Conversaciones, archivos, lectura del interés y respuesta propuesta |
 | `servidor/copys` | Comprobaciones de un mensaje y redactor con IA |
 | `servidor/ia` | Cliente de Google, llave, costos y tope |
 | `servidor/rutas` | API de la pantalla |
 | `servidor/migraciones` | SQL en orden; se aplica solo al arrancar |
-| `web/src` | Interfaz (`chats`: conversaciones; `whatsapp`: números y bajas; `mensajes`: equipos, copys y artes) |
+| `web/src` | Interfaz (`chats`: conversaciones; `envios`: envíos; `whatsapp`: números y bajas; `mensajes`: equipos, copys y artes) |
 | `pruebas` | Un archivo por tema, cada uno con su propia base |

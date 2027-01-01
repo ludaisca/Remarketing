@@ -1,13 +1,13 @@
 import {
   BanIcon, BriefcaseBusinessIcon, CalendarCheck2Icon, ClipboardCheckIcon, CloudDownloadIcon, DatabaseIcon, FileTextIcon, FunnelIcon, HouseIcon, ImagesIcon, ListOrderedIcon, type LucideIcon, MegaphoneIcon,
-  MessageSquareTextIcon, MessagesSquareIcon, NotebookPenIcon, PackageIcon, PaletteIcon, SettingsIcon, SlidersHorizontalIcon, SmartphoneIcon, SparklesIcon, StethoscopeIcon, TagsIcon, UserRoundCogIcon,
+  MessageSquareTextIcon, MessagesSquareIcon, NotebookPenIcon, PackageIcon, PaletteIcon, HistoryIcon, SendIcon, SettingsIcon, SlidersHorizontalIcon, SmartphoneIcon, SparklesIcon, StethoscopeIcon, TagsIcon, UserRoundCogIcon,
   UserRoundXIcon, UsersRoundIcon,
 } from "lucide-react";
 
 export interface Lugar { a: string; nombre: string; icono: LucideIcon; palabras?: string; soloAdmin?: boolean; cuenta?: "lista" | "fila" | "fuera" }
 export interface Area { id: string; nombre: string; icono: LucideIcon; lugares: Lugar[] }
 
-/** Toda la app en siete lugares. De aquí salen el menú, las pestañas de cada página y la búsqueda. */
+/** Toda la app en ocho lugares. De aquí salen el menú, las pestañas de cada página y la búsqueda. */
 export const AREAS: Area[] = [
   { id: "inicio", nombre: "Inicio", icono: HouseIcon, lugares: [{ a: "/", nombre: "Inicio", icono: HouseIcon, palabras: "resumen panel" }] },
   { id: "chats", nombre: "Chats", icono: MessagesSquareIcon, lugares: [{ a: "/chats", nombre: "Chats", icono: MessagesSquareIcon, palabras: "respuestas mensajes conversaciones" }] },
@@ -28,8 +28,15 @@ export const AREAS: Area[] = [
     ],
   },
   {
+    id: "envios", nombre: "Envíos", icono: SendIcon, lugares: [
+      { a: "/envios/hoy", nombre: "Hoy", icono: SendIcon, palabras: "encender pausar campañas enviar avance" },
+      { a: "/envios/mensajes", nombre: "Mensajes que salen", icono: MessageSquareTextIcon, palabras: "plantillas aprobadas elegir" },
+      { a: "/envios/historial", nombre: "Historial", icono: HistoryIcon, palabras: "enviados resultados entregados respondieron" },
+    ],
+  },
+  {
     id: "whatsapp", nombre: "WhatsApp", icono: SmartphoneIcon, lugares: [
-      { a: "/numeros", nombre: "Números", icono: SmartphoneIcon, palabras: "conectar meta" },
+      { a: "/numeros", nombre: "Números", icono: SmartphoneIcon, palabras: "conectar meta colibly" },
       { a: "/bajas", nombre: "No contactar", icono: BanIcon, palabras: "bajas bloqueados" },
     ],
   },

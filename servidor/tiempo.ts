@@ -34,8 +34,19 @@ export function esDia(texto: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === texto;
 }
 
-/** El mismo día si es de lunes a viernes; si no, el lunes siguiente. */
+// Los días de descanso de la Ley Federal del Trabajo. El 1 de octubre solo
+// cuenta cuando cambia el gobierno.
+function esFestivo(dia: string): boolean {
+  const [a, m, d] = dia.split("-").map(Number) as [number, number, number];
+  const lunes = new Date(`${dia}T00:00:00Z`).getUTCDay() === 1;
+  const vez = Math.ceil(d / 7);
+  return ["01-01", "05-01", "09-16", "12-25"].includes(dia.slice(5)) || (m === 10 && d === 1 && a % 6 === 2)
+    || (lunes && ((m === 2 && vez === 1) || (m === 3 && vez === 3) || (m === 11 && vez === 3)));
+}
+
+/** El mismo día si se trabaja; si no, el siguiente que no es sábado, domingo ni festivo oficial. */
 export function diaHabil(dia: string): string {
-  const semana = new Date(`${dia}T00:00:00Z`).getUTCDay();
-  return semana === 6 ? sumarDias(dia, 2) : semana === 0 ? sumarDias(dia, 1) : dia;
+  let d = dia;
+  while ([0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay()) || esFestivo(d)) d = sumarDias(d, 1);
+  return d;
 }

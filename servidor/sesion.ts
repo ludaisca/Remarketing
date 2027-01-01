@@ -19,7 +19,7 @@ export interface Quien { id: number | null; usuario: string; nombre: string; per
 export type Entorno = { Variables: { quien: Quien } };
 
 // Lo que un editor puede cambiar. Todo lo que no esté aquí es del administrador.
-const DE_EDITOR = /^\/api\/(seleccion\/(bloqueo|revisiones)|empresas|equipos|copys|artes|imagenes|chats|etiquetas)(\/|$)/;
+const DE_EDITOR = /^\/api\/(seleccion\/(bloqueo|revisiones)|empresas|equipos|copys|artes|imagenes|chats|etiquetas|envios\/pausar)(\/|$)/;
 // Lo propio de cada quien: cómo ve la app y qué avisos ya leyó.
 const DE_TODOS = /^\/api\/(preferencias|novedades\/vistas)$/;
 const SOLO_ADMINISTRADOR = /^\/api\/usuarios(\/|$)/;

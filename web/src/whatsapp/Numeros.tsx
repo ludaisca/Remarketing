@@ -10,14 +10,14 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api, type Tipo } from "../api";
 import { useEnvio, useLectura, usePermiso } from "../estado";
-import { fecha, fechaHora, telefono } from "../formato";
+import { fecha, fechaHora, numero as conComas, telefono, titulo } from "../formato";
 import { Aviso, Confirmar, Copiar, Dato, Estado, Pagina, useUltimo, Vacio, Ventana } from "../piezas";
 import { TIPOS } from "../reglas-texto";
 import { Enlace, useRuta } from "../ruta";
-import { type App, CALIDAD, type Conectado, contenido, ENTREGA, ESTADO, limite, NOMBRE, nombreDe, type Numero } from "./comun";
+import { type App, CALIDAD, type Colibly, conEspacios, type Conectado, contenido, ENTREGA, ESTADO, limite, NOMBRE, nombreDe, type Numero } from "./comun";
 import { Guia } from "./Guia";
 
-type Abierto = { que: "app"; app?: App } | { que: "agregar"; app: App } | { que: "editar" | "probar" | "activar"; numero: Numero };
+type Abierto = { que: "colibly" | "canales" } | { que: "app"; app?: App } | { que: "agregar"; app: App } | { que: "editar" | "probar" | "activar"; numero: Numero };
 
 export function Numeros() {
   const { camino } = useRuta();
@@ -41,38 +41,46 @@ function Lista() {
   }, [espera, releer]);
 
   if (!datos) return <Pagina titulo="Números">{error ? <Aviso tono="error">{error}</Aviso> : <div className="grid gap-4" role="status" aria-label="Cargando"><Skeleton className="h-40 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div>}</Pagina>;
-  const { apps, numeros } = datos;
+  const { apps, numeros, colibly } = datos;
+  const hay = apps.length > 0 || colibly !== null;
   return (
     <Pagina titulo="Números" acciones={apps.length > 0 && guia}>
       {error && <Aviso tono="error">{error}</Aviso>}
-      {!apps.length && (
-        <Vacio
-          icono={<SmartphoneIcon />} titulo="Todavía no hay números conectados"
-          accion={<div className="flex flex-wrap justify-center gap-2">{guia}{admin && <Button onClick={() => setAbierto({ que: "app" })}>Conectar con Meta</Button>}</div>}
-        >
-          Sirven números nuevos y los que ya usas en WAB. La guía lleva de la mano: se hace una sola vez y después cada número se agrega con un clic.
-        </Vacio>
-      )}
-      {apps.length > 0 && (
-        <section className="grid gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-medium">Números conectados</h2>
-            {admin && apps.length === 1 && <Button onClick={() => setAbierto({ que: "agregar", app: apps[0]! })}><PlusIcon data-icon="inline-start" />Agregar números</Button>}
+      {!hay && (
+        <>
+          <p className="max-w-3xl text-sm text-muted-foreground">Hay dos caminos y se pueden usar los dos a la vez, con números distintos. En ambos, conectar un número no lo quita de donde ya lo usas.</p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardHeader><CardTitle><h2>Directo con Meta</h2></CardTitle><CardDescription>Para números nuevos o de WAB. Permite escribir los mensajes aquí, mandarlos con imagen y contestar con fotos y PDF.</CardDescription></CardHeader>
+              <CardContent className="text-sm text-muted-foreground">La primera vez son unos 20 minutos en la página de Meta. La guía lleva de la mano.</CardContent>
+              <CardFooter className="mt-auto flex-wrap gap-2">{admin && <Button onClick={() => setAbierto({ que: "app" })}>Conectar con Meta</Button>}{guia}</CardFooter>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle><h2>Por Colibly</h2></CardTitle><CardDescription>Para números que ya están en Colibly. Usa las plantillas que Meta ya les aprobó ahí, sin imagen.</CardDescription></CardHeader>
+              <CardContent className="text-sm text-muted-foreground">Solo hace falta pegar una llave. Por este camino no se pueden mandar imágenes ni archivos.</CardContent>
+              <CardFooter className="mt-auto">{admin && <Button onClick={() => setAbierto({ que: "colibly" })}>Conectar con Colibly</Button>}</CardFooter>
+            </Card>
           </div>
-          {!numeros.length && <Vacio icono={<SmartphoneIcon />} titulo="Ninguno todavía">Empieza con uno de poco movimiento y pruébalo antes de conectar los demás.</Vacio>}
-          <div className="grid gap-4 lg:grid-cols-2">{numeros.map((n) => <Tarjeta key={n.id} n={n} abrir={setAbierto} alCambiar={poner} />)}</div>
-          {numeros.length > 0 && <p className="text-sm text-muted-foreground">El límite diario es de todo el portafolio de Meta: lo comparten todos los números, también los que siguen en WAB.</p>}
+        </>
+      )}
+      {hay && (
+        <section className="grid gap-3">
+          <h2 className="font-medium">Números conectados</h2>
+          {!numeros.length && <Vacio icono={<SmartphoneIcon />} titulo="Ninguno todavía">Empieza con uno de poco movimiento y pruébalo antes de conectar los demás. Se agregan abajo.</Vacio>}
+          <div className="grid gap-4 lg:grid-cols-2">{numeros.map((n) => <Tarjeta key={n.id} n={n} otras={numeros.some((x) => x.esferas.length > 0)} abrir={setAbierto} alCambiar={poner} />)}</div>
+          {numeros.some((n) => n.via === "meta") && <p className="text-sm text-muted-foreground">El límite de Meta es de todo el portafolio: lo comparten todos los números, también los que siguen en WAB.</p>}
         </section>
       )}
-      {apps.length > 0 && (
+      {hay && (
         <section className="grid gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-medium">Conexión con Meta</h2>
-            {admin && <Button variant="outline" onClick={() => setAbierto({ que: "app" })}>Conectar otra App</Button>}
-          </div>
+          <h2 className="font-medium">Conexiones</h2>
           {apps.map((a) => <TarjetaApp key={a.id} a={a} usada={numeros.some((n) => n.app === a.id)} abrir={setAbierto} alCambiar={poner} />)}
+          {colibly && <TarjetaColibly c={colibly} usada={numeros.some((n) => n.via === "colibly")} abrir={setAbierto} alCambiar={poner} />}
+          {admin && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setAbierto({ que: "app" })}>{apps.length ? "Conectar otra App de Meta" : "Conectar con Meta"}</Button>{!colibly && <Button variant="outline" onClick={() => setAbierto({ que: "colibly" })}>Conectar con Colibly</Button>}</div>}
         </section>
       )}
+      {visto?.que === "colibly" && <FormaColibly key={`colibly${abierto ? "a" : "c"}`} abierta={abierto !== undefined} cambia={colibly !== null} alGuardar={poner} alCerrar={cerrar} alSeguir={() => setAbierto({ que: "canales" })} />}
+      {visto?.que === "canales" && <Canales abierta={abierto !== undefined} alGuardar={poner} alCerrar={cerrar} />}
       {visto?.que === "app" && <FormaApp key={`app${visto.app?.id ?? ""}${abierto ? "a" : "c"}`} abierta={abierto !== undefined} a={visto.app} alGuardar={poner} alCerrar={cerrar} />}
       {visto?.que === "agregar" && <Agregar abierta={abierto !== undefined} a={visto.app} alGuardar={poner} alCerrar={cerrar} />}
       {visto?.que === "editar" && <Editar key={visto.numero.id} abierta={abierto !== undefined} n={visto.numero} alGuardar={poner} alCerrar={cerrar} />}
@@ -82,7 +90,7 @@ function Lista() {
   );
 }
 
-function Tarjeta({ n, abrir, alCambiar }: { n: Numero; abrir: (a: Abierto) => void; alCambiar: (d: Conectado) => void }) {
+function Tarjeta({ n, otras, abrir, alCambiar }: { n: Numero; otras: boolean; abrir: (a: Abierto) => void; alCambiar: (d: Conectado) => void }) {
   const { admin } = usePermiso();
   const { ocupado, error, hacer } = useEnvio();
   const [preguntando, setPreguntando] = useState(false);
@@ -93,23 +101,26 @@ function Tarjeta({ n, abrir, alCambiar }: { n: Numero; abrir: (a: Abierto) => vo
     <Card>
       <CardHeader>
         <CardTitle><h3>{nombreDe(n)}</h3></CardTitle>
-        <CardDescription className="tabular-nums">{n.telefono}{n.waba && ` · ${n.waba}`}</CardDescription>
+        <CardDescription className="tabular-nums">{conEspacios(n.telefono)}{n.via === "colibly" ? " · por Colibly" : n.waba && ` · ${n.waba}`}</CardDescription>
         {admin && <CardAction><Button variant="ghost" size="icon-sm" aria-label={`Editar ${nombreDe(n)}`} title="Editar" onClick={() => abrir({ que: "editar", numero: n })}><PencilIcon /></Button></CardAction>}
       </CardHeader>
       <CardContent className="grid gap-4">
         <div className="flex flex-wrap gap-1.5"><Estado tono={estado[1]}>{estado[0]}</Estado><Estado tono={calidad[1]}>{calidad[0]}</Estado></div>
         <dl className="grid grid-cols-2 gap-3 text-sm tabular-nums">
-          <Dato titulo="Límite">{limite(n.limite)}</Dato>
-          <Dato titulo="Le escribirá a">{n.segmentos.length ? n.segmentos.map((s) => `${TIPOS[s]}s`).join(", ").replace("Oportunidads", "Oportunidades") : "Sin elegir"}</Dato>
+          <Dato titulo="Manda al día">{n.segmentos.length ? `Hasta ${conComas(n.por_dia)}` : "Nada todavía"}</Dato>
+          {n.via === "meta" && <Dato titulo="Límite de Meta">{limite(n.limite)}</Dato>}
+          <Dato titulo="Le escribe a">{n.segmentos.length ? n.segmentos.map((s) => `${TIPOS[s]}s`).join(", ").replace("Oportunidads", "Oportunidades") : "Sin elegir"}</Dato>
           <Dato titulo="Último mensaje recibido">{fechaHora(n.ultima_respuesta)}</Dato>
-          <Dato titulo="Leído de Meta">{fechaHora(n.revisado_en)}</Dato>
+          <Dato titulo="De las esferas">{n.esferas.length ? n.esferas.map(titulo).join(", ") : otras ? "Las demás" : "Todas"}</Dato>
+          <Dato titulo="Última revisión">{fechaHora(n.revisado_en)}</Dato>
         </dl>
         {aviso && <Aviso tono={n.problema ? "error" : "ojo"}>{aviso}</Aviso>}
+        {n.detenido && <Aviso tono="ojo" accion={<Enlace a="/envios/hoy" className={buttonVariants({ variant: "outline", size: "sm" })}>Ir a Envíos</Enlace>}>No está enviando campañas: {n.detenido}</Aviso>}
         {error && <Aviso tono="error">{error}</Aviso>}
       </CardContent>
       {admin && (
         <CardFooter className="mt-auto flex-wrap gap-2">
-          {n.estado && n.estado !== "CONNECTED" && n.estado !== "BANNED" && <Button size="sm" onClick={() => abrir({ que: "activar", numero: n })}>Activar</Button>}
+          {n.via === "meta" && n.estado && n.estado !== "CONNECTED" && n.estado !== "BANNED" && <Button size="sm" onClick={() => abrir({ que: "activar", numero: n })}>Activar</Button>}
           <Button variant="outline" size="sm" onClick={() => abrir({ que: "probar", numero: n })}><SendIcon data-icon="inline-start" />Probar</Button>
           <Button variant="outline" size="sm" disabled={ocupado} onClick={() => void hacer(async () => alCambiar(await api(`/numeros/${n.id}/revisar`, { metodo: "POST" })))}>{ocupado ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}Actualizar</Button>
           <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground" disabled={ocupado} onClick={() => setPreguntando(true)}><UnplugIcon data-icon="inline-start" />Desconectar</Button>
@@ -119,7 +130,7 @@ function Tarjeta({ n, abrir, alCambiar }: { n: Numero; abrir: (a: Abierto) => vo
         abierto={preguntando} titulo={`¿Desconectar ${nombreDe(n)}?`} accion="Desconectar" peligro alCerrar={() => setPreguntando(false)}
         alConfirmar={() => void hacer(async () => { alCambiar(await api(`/numeros/${n.id}`, { metodo: "DELETE" })); toast.success("Número desconectado"); })}
       >
-        Aquí dejan de llegar sus mensajes y de detectarse sus bajas. En Meta el número sigue igual, WAB no se afecta y lo que ya llegó se conserva.
+        Aquí dejan de llegar sus mensajes y de detectarse sus bajas, y ya no manda campañas. {n.via === "meta" ? "En Meta el número sigue igual, WAB no se afecta" : "En Colibly el número sigue igual"} y lo que ya llegó se conserva.
       </Confirmar>
     </Card>
   );
@@ -241,24 +252,132 @@ function Agregar({ abierta, a, alGuardar, alCerrar }: { abierta: boolean; a: App
   );
 }
 
+const ELEGIDO = "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
+
 function Editar({ abierta, n, alGuardar, alCerrar }: { abierta: boolean; n: Numero; alGuardar: (d: Conectado) => void; alCerrar: () => void }) {
   const { ocupado, error, hacer } = useEnvio();
   const [segmentos, setSegmentos] = useState<Tipo[]>(n.segmentos);
+  const [esferas, setEsferas] = useState<string[]>(n.esferas);
+  const todas = useLectura<{ esferas: string[] }>("/seleccion/opciones").datos?.esferas ?? [];
   const guardar = async (d: FormData) => {
-    if (await hacer(async () => alGuardar(await api(`/numeros/${n.id}`, { metodo: "PUT", cuerpo: { alias: d.get("alias"), segmentos } })))) alCerrar();
+    if (await hacer(async () => alGuardar(await api(`/numeros/${n.id}`, { metodo: "PUT", cuerpo: { alias: d.get("alias"), por_dia: Number(d.get("por_dia")), segmentos, esferas } })))) alCerrar();
   };
   return (
-    <Ventana abierta={abierta} titulo={nombreDe(n)} bajada={n.telefono} accion="Guardar" ocupado={ocupado} error={error} alGuardar={(d) => void guardar(d)} alCerrar={alCerrar}>
+    <Ventana abierta={abierta} titulo={nombreDe(n)} bajada={conEspacios(n.telefono)} accion="Guardar" ocupado={ocupado} error={error} alGuardar={(d) => void guardar(d)} alCerrar={alCerrar}>
       <FieldGroup>
-        <Field><FieldLabel htmlFor="alias">Nombre en esta app</FieldLabel><Input id="alias" name="alias" maxLength={60} defaultValue={n.alias ?? ""} placeholder={n.nombre ?? undefined} autoComplete="off" /><FieldDescription>Solo se ve aquí. En WhatsApp se muestra «{n.nombre}».</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="alias">Nombre en esta app</FieldLabel><Input id="alias" name="alias" maxLength={60} defaultValue={n.alias ?? ""} placeholder={n.nombre ?? undefined} autoComplete="off" />{n.via === "meta" && <FieldDescription>Solo se ve aquí. En WhatsApp se muestra «{n.nombre}».</FieldDescription>}</Field>
         <FieldSet>
-          <FieldLegend variant="label">A quién le escribirá</FieldLegend>
+          <FieldLegend variant="label">A quién le escribe</FieldLegend>
           <ToggleGroup multiple variant="outline" className="w-full flex-wrap" value={segmentos} onValueChange={(v) => setSegmentos(v as Tipo[])}>
-            {(Object.keys(TIPOS) as Tipo[]).map((t) => <ToggleGroupItem key={t} value={t} className="aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">{TIPOS[t]}</ToggleGroupItem>)}
+            {(Object.keys(TIPOS) as Tipo[]).map((t) => <ToggleGroupItem key={t} value={t} className={ELEGIDO}>{TIPOS[t]}</ToggleGroupItem>)}
           </ToggleGroup>
-          <FieldDescription>Servirá para repartir la lista cuando se construyan los envíos. Hoy no manda nada.</FieldDescription>
+          <FieldDescription>Sin elegir nada, este número no manda campañas: solo recibe y contesta.</FieldDescription>
         </FieldSet>
+        <FieldSet>
+          <FieldLegend variant="label">De qué esferas</FieldLegend>
+          <ToggleGroup multiple variant="outline" className="w-full flex-wrap" value={esferas} onValueChange={(v) => setEsferas(v as string[])}>
+            {[...new Set([...todas, ...n.esferas])].map((e) => <ToggleGroupItem key={e} value={e} className={ELEGIDO}>{titulo(e)}</ToggleGroupItem>)}
+          </ToggleGroup>
+          <FieldDescription>Si eliges alguna, será el número de esas esferas. Si no, les escribe a todas las que no tengan uno propio.</FieldDescription>
+        </FieldSet>
+        <Field>
+          <FieldLabel htmlFor="por_dia">Cuántos mensajes al día, como máximo</FieldLabel>
+          <Input id="por_dia" name="por_dia" type="number" min={1} max={5000} required defaultValue={n.por_dia} className="max-w-32 tabular-nums" />
+          <FieldDescription>Empieza con 100 o 200 y sube cada semana si la calidad sigue alta.</FieldDescription>
+        </Field>
       </FieldGroup>
+    </Ventana>
+  );
+}
+
+function TarjetaColibly({ c, usada, abrir, alCambiar }: { c: Colibly; usada: boolean; abrir: (a: Abierto) => void; alCambiar: (d: Conectado) => void }) {
+  const { admin } = usePermiso();
+  const { ocupado, error, hacer } = useEnvio();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle><h3>Colibly</h3></CardTitle>
+        <CardDescription>{c.organizacion}</CardDescription>
+        {admin && <CardAction><Button variant="outline" size="sm" onClick={() => abrir({ que: "colibly" })}><KeyRoundIcon data-icon="inline-start" />Cambiar la llave</Button></CardAction>}
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {c.problema && <Aviso tono="error">{c.problema} Mientras tanto no se puede leer ni enviar nada por ahí.</Aviso>}
+        {error && <Aviso tono="error">{error}</Aviso>}
+        <div className="flex flex-wrap gap-1.5">
+          <Estado tono={c.avisos ? "bien" : "nada"}>{c.avisos ? "Manda sus avisos aquí" : "Los avisos se ponen al agregar un número"}</Estado>
+          {c.avisos && <Estado tono={c.ultimo_aviso_en ? "bien" : "nada"}>{c.ultimo_aviso_en ? `Último aviso: ${fechaHora(c.ultimo_aviso_en)}` : "Todavía no llega ninguno"}</Estado>}
+        </div>
+      </CardContent>
+      {admin && (
+        <CardFooter className="flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => abrir({ que: "canales" })}><PlusIcon data-icon="inline-start" />Agregar números</Button>
+          {!usada && <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground" disabled={ocupado} onClick={() => void hacer(async () => alCambiar(await api("/numeros/colibly", { metodo: "DELETE" })))}>Quitar Colibly</Button>}
+        </CardFooter>
+      )}
+    </Card>
+  );
+}
+
+function FormaColibly({ abierta, cambia, alGuardar, alCerrar, alSeguir }: { abierta: boolean; cambia: boolean; alGuardar: (d: Conectado) => void; alCerrar: () => void; alSeguir: () => void }) {
+  const { ocupado, error, hacer } = useEnvio();
+  const guardar = async (d: FormData) => {
+    if (!(await hacer(async () => alGuardar(await api("/numeros/colibly", { metodo: "PUT", cuerpo: { llave: d.get("llave") } }))))) return;
+    toast.success(cambia ? "Llave cambiada" : "Conectado con Colibly");
+    if (cambia) alCerrar();
+    else alSeguir();
+  };
+  return (
+    <Ventana
+      abierta={abierta} titulo={cambia ? "Cambiar la llave de Colibly" : "Conectar con Colibly"} accion={ocupado ? "Comprobando…" : "Comprobar y guardar"} ocupado={ocupado} error={error}
+      bajada="Se comprueba con Colibly, se guarda cifrada y no se vuelve a mostrar." alGuardar={(d) => void guardar(d)} alCerrar={alCerrar}
+    >
+      <ol className="grid list-decimal gap-1.5 pl-5 text-sm text-muted-foreground">
+        <li>En Colibly abre <a href="https://crm.colibly.com/integraciones/api" target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">Integraciones, API</a> y crea una llave nueva, solo para esta app.</li>
+        <li>Dale estos permisos: <span className="font-mono text-xs text-foreground">conversations:read</span>, <span className="font-mono text-xs text-foreground">messages:send</span> y <span className="font-mono text-xs text-foreground">webhooks:manage</span>.</li>
+        <li>Que valga para todos los números. Aquí después eliges cuáles usar.</li>
+      </ol>
+      <Field><FieldLabel htmlFor="llave-colibly">Llave</FieldLabel><Input id="llave-colibly" name="llave" type="password" required autoComplete="off" placeholder="sk_live_…" /></Field>
+    </Ventana>
+  );
+}
+
+interface Canal { id: string; nombre: string | null; telefono: string; tipo: string; estado: string; plantillas: boolean; conectado: boolean; en_meta: boolean }
+
+function Canales({ abierta, alGuardar, alCerrar }: { abierta: boolean; alGuardar: (d: Conectado) => void; alCerrar: () => void }) {
+  const { datos, error } = useLectura<{ canales: Canal[] }>("/numeros/colibly/canales");
+  const { ocupado, error: falla, hacer } = useEnvio();
+  const [listos, setListos] = useState<string[]>([]);
+  const [cual, setCual] = useState("");
+  const unir = async (id: string) => {
+    setCual(id);
+    if (!(await hacer(async () => alGuardar(await api("/numeros/colibly/canales", { metodo: "POST", cuerpo: { id } }))))) return;
+    setListos((x) => [...x, id]);
+    toast.success("Número conectado. Pruébalo antes de seguir con otro.");
+  };
+  return (
+    <Ventana
+      abierta={abierta} ancha titulo="Agregar números de Colibly" error={error || falla} alCerrar={alCerrar}
+      bajada="Al conectar uno se crea en Colibly un webhook que solo manda aquí lo de ese número. Los webhooks que ya tienes no se tocan."
+    >
+      {!datos && !error && <div className="flex items-center gap-2 text-muted-foreground" role="status"><Spinner />Buscando en Colibly…</div>}
+      {datos && !datos.canales.length && <p className="text-sm text-muted-foreground">Esa cuenta no tiene números que puedan mandar plantillas. Los conectados con código QR no sirven para campañas.</p>}
+      <ul className="grid gap-2">
+        {datos?.canales.map((c) => {
+          const ya = c.conectado || listos.includes(c.id);
+          return (
+            <li key={c.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-2.5">
+              <div className="min-w-0 flex-1 basis-40"><div className="truncate font-medium">{c.nombre ?? "Sin nombre"}</div><div className="text-xs text-muted-foreground tabular-nums">{conEspacios(c.telefono)}{c.tipo === "coexistence" && " · también en el teléfono"}</div></div>
+              {ya ? <Estado tono="bien">Ya está aquí</Estado> : c.en_meta ? <Estado tono="nada">Ya está directo con Meta</Estado> : (
+                <>
+                  {c.estado !== "CONNECTED" && <Estado tono={ESTADO[c.estado]?.[1] ?? "nada"}>{ESTADO[c.estado]?.[0] ?? c.estado}</Estado>}
+                  <Button type="button" size="sm" disabled={ocupado} onClick={() => void unir(c.id)}>{ocupado && cual === c.id && <Spinner data-icon="inline-start" />}Conectar</Button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {datos?.canales.some((c) => c.tipo === "coexistence") && <p className="text-sm text-muted-foreground">«También en el teléfono» es el WhatsApp que usa una persona. Si manda campañas, las respuestas le llegan también a ella, y una mala calidad afecta a su propio número.</p>}
     </Ventana>
   );
 }
@@ -297,7 +416,7 @@ function Probar({ n, alCerrar }: { n: Numero; alCerrar: () => void }) {
   return (
     <Ventana abierta titulo={`Probar ${nombreDe(n)}`} bajada="Comprueba que los mensajes llegan aquí y que se puede contestar. No cuesta." error={error || falla} alCerrar={alCerrar}>
       <ol className="grid gap-4">
-        <li className="grid gap-1"><span className="font-medium">1. Escríbele desde tu WhatsApp</span><span className="text-muted-foreground tabular-nums">Manda «hola» a {n.telefono}. Si el número también está en WAB, revisa que llegue a los dos lados.</span></li>
+        <li className="grid gap-1"><span className="font-medium">1. Escríbele desde tu WhatsApp</span><span className="text-muted-foreground tabular-nums">Manda «hola» a {conEspacios(n.telefono)}. Si el número también está en WAB, revisa que llegue a los dos lados.</span></li>
         <li className="grid gap-2">
           <span className="font-medium">2. Espera a que aparezca aquí</span>
           {!datos?.mensajes.length && <span className="flex items-center gap-2 text-muted-foreground" role="status"><Spinner />Esperando un mensaje…</span>}

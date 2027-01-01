@@ -41,7 +41,7 @@ test("lo que llega arma la conversación y se cuenta sin leer una sola vez", asy
   assert.equal(l.total, 1);
   assert.equal(l.filas[0].sin_leer, 2);
   assert.equal(l.filas[0].texto, "El portátil");
-  assert.deepEqual(l.cuentas, { todos: 1, sin_leer: 1, esperan: 1, interesados: 0, bajas: 0 });
+  assert.deepEqual(l.cuentas, { todos: 1, campana: 0, sin_leer: 1, esperan: 1, interesados: 0, bajas: 0 });
   assert.equal((await lista("?texto=precio")).total, 1, "busca en toda la conversación");
   assert.equal((await lista("?texto=5543219876")).total, 1);
   assert.equal((await lista("?texto=tomografo")).total, 0);

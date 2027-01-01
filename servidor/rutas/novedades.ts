@@ -11,8 +11,8 @@ export function rutasNovedades({ bd }: { bd: Bd }): Hono<Entorno> {
     const [r] = await bd`
       select
         (select count(*)::int from conversaciones where sin_leer > 0) as sin_leer,
-        -- Cambia cuando cambia cualquier conversación.
-        (select concat_ws('.', count(*), extract(epoch from max(cambio_en))) from conversaciones) as sello,
+        -- Cambia cuando cambia cualquier conversación. Las que solo tienen la campaña no cuentan: durante los envíos cambian a cada rato.
+        (select concat_ws('.', count(*), extract(epoch from max(cambio_en))) from conversaciones where entro_en is not null) as sello,
         (select count(*)::int from novedades where id > coalesce((select novedades_vistas from preferencias where usuario = ${c.get("quien").usuario}), 0)) as novedades`;
     return c.json(r as object);
   });

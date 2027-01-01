@@ -1,3 +1,4 @@
+import { SIN_WHATSAPP } from "../envios/codigos.js";
 import { sumarDias } from "../tiempo.js";
 import { type Categoria, mejorCategoria } from "./categorias.js";
 import { leerNota, type Senal, simplificar } from "./notas.js";
@@ -14,7 +15,7 @@ export const MOTIVOS = {
   numero_inexistente: "telefono",
   no_contactar: "exclusion", no_es_del_ramo: "exclusion", lead_inactivo: "exclusion",
   pedido_en_curso: "exclusion", compra_reciente: "exclusion", ya_compro: "exclusion", no_interesa: "exclusion",
-  actividad_reciente: "plazo", plantilla_reciente: "plazo", campana_reciente: "plazo", registro_reciente: "plazo",
+  actividad_reciente: "plazo", plantilla_reciente: "plazo", campana_reciente: "plazo", envio_fallido: "plazo", registro_reciente: "plazo",
   fuera_del_plan: "plan",
 } as const;
 export type Motivo = keyof typeof MOTIVOS;
@@ -52,6 +53,10 @@ export interface Expediente {
   bloqueo: Bloqueo | null;
   /** Día del último mensaje de campaña que recibió. */
   campana: string | null;
+  /** El último mensaje de campaña, si WhatsApp no lo entregó. */
+  fallo?: { dia: string; codigo: number | null } | null;
+  /** La última vez que escribió a uno de nuestros números, o que una persona le contestó desde ahí. */
+  chat?: { dia: string; entra: boolean } | null;
   contactos: Contacto[]; cotizaciones: Cotizacion[]; pedidos: Pedido[]; seguimientos: Seguimiento[];
 }
 
@@ -80,7 +85,8 @@ export interface Decision {
 }
 
 const DIAS_PLANTILLA = 15;
-const DIAS_CAMPANA = 30;
+export const DIAS_CAMPANA = 30;
+const DIAS_FALLO = 7;
 const DIAS_PLAZO: Record<Tipo, number> = { lead: 30, oportunidad: 30, cliente: 90 };
 const DIAS_COMPRA = 90;
 const DIAS_PEDIDO_VIGENTE = 365;
@@ -150,6 +156,9 @@ export function decidir(x: Expediente, hoy: string, ajustes: Ajustes): Decision 
   senal("no_contactar", x.bloqueo && !x.bloqueo.activo ? sumarDias(x.bloqueo.dia, 1) : null);
   if (x.bloqueo?.activo) poner("no_contactar", x.bloqueo.detalle, null, x.bloqueo.nota);
   senal("numero_inexistente", ultimaCotizacion);
+  if (x.fallo?.codigo === SIN_WHATSAPP && (!ultimaCotizacion || x.fallo.dia >= ultimaCotizacion)) {
+    poner("numero_inexistente", `WhatsApp dice que ese teléfono no puede recibir mensajes, envío de ${hace(entre(x.fallo.dia, hoy))}`);
+  }
   if (x.contactos.some((c) => simplificar(c.fase) === "numero equivocado")) poner("numero_inexistente", "La fase del contacto es Número equivocado");
   // El perfil no médico que cotiza o compra para sí o para otra persona no se excluye.
   if (tipo === "lead" && x.contactos.some((c) => simplificar(c.perfil) === "no es del ramo")) poner("no_es_del_ramo", "Su perfil en Limenka es No es del ramo");
@@ -174,6 +183,9 @@ export function decidir(x: Expediente, hoy: string, ajustes: Ajustes): Decision 
 
   // --- Plazos ---
   const persona = notas.find((n) => n.clase === "persona");
+  if (x.chat && entre(x.chat.dia, hoy) < plazo && (!persona || x.chat.dia >= persona.dia)) {
+    poner("actividad_reciente", `${x.chat.entra ? "Escribió por WhatsApp" : "Se le contestó por WhatsApp"} ${hace(entre(x.chat.dia, hoy))}; se esperan ${plazo} días`, sumarDias(x.chat.dia, plazo));
+  }
   if (persona && entre(persona.dia, hoy) < plazo) {
     poner("actividad_reciente", `${persona.canal ?? "Nota"} de una persona ${hace(entre(persona.dia, hoy))}; se esperan ${plazo} días`, sumarDias(persona.dia, plazo), persona.texto);
   }
@@ -183,6 +195,9 @@ export function decidir(x: Expediente, hoy: string, ajustes: Ajustes): Decision 
   }
   if (x.campana && entre(x.campana, hoy) < DIAS_CAMPANA) {
     poner("campana_reciente", `Recibió un mensaje de campaña ${hace(entre(x.campana, hoy))}; se esperan ${DIAS_CAMPANA} días`, sumarDias(x.campana, DIAS_CAMPANA));
+  }
+  if (x.fallo && x.fallo.codigo !== SIN_WHATSAPP && entre(x.fallo.dia, hoy) < DIAS_FALLO) {
+    poner("envio_fallido", `WhatsApp no le entregó el mensaje de ${hace(entre(x.fallo.dia, hoy))}; se esperan ${DIAS_FALLO} días`, sumarDias(x.fallo.dia, DIAS_FALLO));
   }
   if (ultimoRegistro) {
     const espera = persona ? DIAS_PLAZO.lead : plazo;

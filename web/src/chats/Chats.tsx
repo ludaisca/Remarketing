@@ -12,7 +12,7 @@ import { type Conectado, contenido, nombreDe } from "../whatsapp/comun";
 import { Avatar, type Etiqueta, EtiquetaNivel, type FilaDeChat, Marca, NIVEL, type Nivel } from "./comun";
 import { Conversacion, Palomitas } from "./Conversacion";
 
-type Cuentas = Record<"todos" | "sin_leer" | "esperan" | "interesados" | "bajas", number>;
+type Cuentas = Record<"todos" | "sin_leer" | "esperan" | "interesados" | "bajas" | "campana", number>;
 const VISTAS: [valor: string, nombre: string, cuenta: keyof Cuentas][] = [["", "Todos", "todos"], ["sin_leer", "Sin leer", "sin_leer"], ["esperan", "Por contestar", "esperan"], ["interesados", "Interesados", "interesados"]];
 const FILTROS = ["numero", "etiqueta", "nivel"];
 
@@ -48,7 +48,8 @@ function Lista({ abierto, consulta }: { abierto: string | undefined; consulta: U
   const etiquetas = useLectura<{ etiquetas: Etiqueta[] }>("/etiquetas").datos?.etiquetas ?? [];
   const valor = (k: string) => consulta.get(k) ?? "";
   const ver = valor("ver");
-  const activos = FILTROS.filter((k) => valor(k)).length + (ver === "bajas" ? 1 : 0);
+  const especial = ver === "bajas" || ver === "campana";
+  const activos = FILTROS.filter((k) => valor(k)).length + (especial ? 1 : 0);
   const filtrado = activos > 0 || ver !== "" || valor("texto") !== "";
   const limpiar = () => ir(camino());
   return (
@@ -56,11 +57,11 @@ function Lista({ abierto, consulta }: { abierto: string | undefined; consulta: U
       <div className="grid gap-2 p-3">
         <div className="flex items-center gap-2 [&>*:first-child]:flex-1">
           <Buscador valor={valor("texto")} pista="Nombre, teléfono o palabra" alCambiar={(t) => ponerConsulta({ texto: t }, true)} />
-          <MasFiltros activos={activos} alLimpiar={() => ponerConsulta({ numero: null, etiqueta: null, nivel: null, ...(ver === "bajas" && { ver: null }) })}>
+          <MasFiltros activos={activos} alLimpiar={() => ponerConsulta({ numero: null, etiqueta: null, nivel: null, ...(especial && { ver: null }) })}>
             {(numeros?.length ?? 0) > 1 && <Filtro titulo="Número" todos="Todos los números" valor={valor("numero")} valores={numeros!.map((n) => [n.id, nombreDe(n)])} alElegir={(v) => ponerConsulta({ numero: v })} />}
             <Filtro titulo="Interés" todos="Cualquier interés" valor={valor("nivel")} valores={(Object.keys(NIVEL) as Nivel[]).reverse().map((n) => [n, NIVEL[n][0]])} alElegir={(v) => ponerConsulta({ nivel: v })} />
             <Filtro titulo="Etiqueta" todos="Todas las etiquetas" valor={valor("etiqueta")} valores={etiquetas.map((e) => [String(e.id), e.nombre])} alElegir={(v) => ponerConsulta({ etiqueta: v })} />
-            <Filtro titulo="Bajas" todos="Con y sin baja" valor={ver === "bajas" ? ver : ""} valores={[["bajas", "Solo quien pidió la baja"]]} alElegir={(v) => ponerConsulta({ ver: v })} />
+            <Filtro titulo="Otras" todos="Las de siempre" valor={especial ? ver : ""} valores={[["campana", "Recibieron campaña y no contestan"], ["bajas", "Pidieron la baja"]]} alElegir={(v) => ponerConsulta({ ver: v })} />
           </MasFiltros>
         </div>
         <div className="sin-barra -mx-3 flex gap-1.5 overflow-x-auto px-3 md:gap-1" role="group" aria-label="Ver">

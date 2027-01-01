@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Fragment } from "postgres";
@@ -6,11 +7,10 @@ import type { Bd } from "../bd.js";
 import { guardarAdjunto, MAXIMO_ENVIADO, reconocer, responderAdjunto } from "../chats/archivos.js";
 import { guardarSaliente, tocarChat } from "../chats/guardar.js";
 import { calificar, NIVELES, sugerir, transcribir } from "../chats/ia.js";
-import type { Cifrado } from "../cifrado.js";
 import { FallaDeIA } from "../ia/google.js";
 import type { IA } from "../ia/ia.js";
-import { type ClienteMeta, MetaRechazo } from "../meta/cliente.js";
-import { abrirApp } from "../meta/numeros.js";
+import { MetaRechazo } from "../meta/cliente.js";
+import { abrirSalida, type Conexiones } from "../salida.js";
 import type { Entorno } from "../sesion.js";
 import { ahoraEnMexico, ZONA } from "../tiempo.js";
 import { enviarCsv, escapar, leerCuerpo, numeroDeRuta, ULTIMO_CALCULO, validar } from "./comun.js";
@@ -22,14 +22,15 @@ const filtro = z.string().max(100).optional().transform((v) => v?.trim() || unde
 const consulta = z.object({
   cuantos: z.coerce.number().int().min(1).max(500).default(40),
   texto: filtro, numero: filtro,
-  ver: z.enum(["sin_leer", "esperan", "interesados", "bajas", ""]).optional(),
+  ver: z.enum(["sin_leer", "esperan", "interesados", "bajas", "campana", ""]).optional(),
   nivel: z.enum([...NIVELES, ""]).optional(),
   etiqueta: z.coerce.number().int().min(0).optional(),
 });
 const INTERESADOS = ["interesado", "oportunidad", "prioridad"];
 const PASARON = "Pasaron más de 24 horas desde su último mensaje: WhatsApp ya no deja escribirle libremente.";
 
-export function rutasChats({ bd, cifrado, meta, ia }: { bd: Bd; cifrado: Cifrado; meta: ClienteMeta; ia: IA }): Hono<Entorno> {
+export function rutasChats({ ia, ...conexiones }: Conexiones & { ia: IA }): Hono<Entorno> {
+  const { bd } = conexiones;
   const app = new Hono<Entorno>();
   app.onError((error, c) => (error instanceof FallaDeIA ? c.json({ error: error.message }, 502) : fallaDeMeta(c, error)));
 
@@ -38,8 +39,12 @@ export function rutasChats({ bd, cifrado, meta, ia }: { bd: Bd; cifrado: Cifrado
     from conversaciones c join mensajes m on m.id = c.ultimo join numeros n on n.id = c.numero_id
       left join telefonos t on t.clave = c.telefono and t.calculo_id = ${ULTIMO_CALCULO(bd)}
       left join calificaciones k on k.numero_id = c.numero_id and k.telefono = c.telefono`;
+  // Quien solo recibió la campaña no es una conversación todavía: aparece al buscarlo o al pedirlo.
+  const soloCampana = bd`(c.entro_en is null and m.tipo = 'template')`;
   const condiciones = (q: z.output<typeof consulta>): Fragment => {
     const f: Fragment[] = [];
+    if (q.ver === "campana") f.push(soloCampana);
+    else if (!q.texto) f.push(bd`not ${soloCampana}`);
     if (q.numero) f.push(bd`c.numero_id = ${q.numero}`);
     if (q.ver === "sin_leer") f.push(bd`c.sin_leer > 0`);
     if (q.ver === "esperan") f.push(bd`m.entra and not ${baja}`);
@@ -66,7 +71,7 @@ export function rutasChats({ bd, cifrado, meta, ia }: { bd: Bd; cifrado: Cifrado
         ${desde()} where ${donde} order by c.ultimo_en desc, c.telefono limit ${q.cuantos}`,
       bd<{ n: number }[]>`select count(*)::int as n ${desde()} where ${donde}`,
       bd`
-        select count(*)::int as todos, count(*) filter (where c.sin_leer > 0)::int as sin_leer, count(*) filter (where m.entra and not ${baja})::int as esperan,
+        select count(*) filter (where not ${soloCampana})::int as todos, count(*) filter (where ${soloCampana})::int as campana, count(*) filter (where c.sin_leer > 0)::int as sin_leer, count(*) filter (where m.entra and not ${baja})::int as esperan,
           count(*) filter (where k.nivel = any(${INTERESADOS}))::int as interesados, count(*) filter (where ${baja})::int as bajas
         ${desde()} where ${q.numero ? bd`c.numero_id = ${q.numero}` : bd`true`}`,
     ]);
@@ -105,8 +110,8 @@ export function rutasChats({ bd, cifrado, meta, ia }: { bd: Bd; cifrado: Cifrado
   });
 
   const conversacion = async (c: Context) => {
-    const [x] = await bd<{ numero_id: string; telefono: string; entro_en: Date | null; activo: boolean; app: number }[]>`
-      select c.numero_id, c.telefono, c.entro_en, n.activo, n.app from conversaciones c join numeros n on n.id = c.numero_id
+    const [x] = await bd<{ numero_id: string; telefono: string; entro_en: Date | null; activo: boolean }[]>`
+      select c.numero_id, c.telefono, c.entro_en, n.activo from conversaciones c join numeros n on n.id = c.numero_id
       where c.numero_id = ${c.req.param("numero") ?? ""} and c.telefono = ${c.req.param("telefono") ?? ""}`;
     return x;
   };
@@ -119,7 +124,7 @@ export function rutasChats({ bd, cifrado, meta, ia }: { bd: Bd; cifrado: Cifrado
     const [persona, mensajes] = await Promise.all([
       bd`
         select c.numero_id, c.telefono, c.nombre as perfil, coalesce(t.nombre, c.nombre) as nombre, t.tipo as segmento, t.registro, t.turno, t.clave is not null as en_limenka, coalesce(n.alias, n.nombre, n.telefono) as numero,
-          n.activo, c.entro_en, c.sin_leer, ${baja} as baja, array(select e.etiqueta from etiquetas_telefono e where e.telefono = c.telefono order by 1) as etiquetas,
+          n.activo, n.via, c.entro_en, c.sin_leer, ${baja} as baja, array(select e.etiqueta from etiquetas_telefono e where e.telefono = c.telefono order by 1) as etiquetas,
           case when k.nivel is not null then jsonb_build_object('nivel', k.nivel, 'resumen', k.resumen, 'equipo', k.equipo, 'siguiente', k.siguiente, 'calificada_en', k.calificada_en, 'vieja', k.hasta < c.entro_en) end as calificacion
         ${desde()} where c.numero_id = ${x.numero_id} and c.telefono = ${x.telefono}`,
       bd`
@@ -144,8 +149,9 @@ export function rutasChats({ bd, cifrado, meta, ia }: { bd: Bd; cifrado: Cifrado
     if (!x.activo) return c.json({ error: "Ese número ya no está conectado." }, 409);
     if (!x.entro_en || x.entro_en.getTime() < Date.now() - 24 * 3_600_000) return c.json({ error: PASARON }, 409);
     if (!/^\d{8,15}$/.test(x.telefono)) return c.json({ error: "WhatsApp oculta el teléfono de esta persona: contéstale desde el teléfono del número." }, 409);
-    const acceso = (await abrirApp(bd, cifrado, x.app))!;
-    let contenido: Record<string, unknown> = { type: "text", text: { body: d.texto, preview_url: false } };
+    const salida = await abrirSalida(conexiones, x.numero_id);
+    if (!salida) return c.json({ error: "Ese número ya no está conectado." }, 409);
+    let mandar = () => salida.texto(x.telefono, d.texto, randomUUID());
     let tipo = "text";
     let archivo: string | null = null;
     if (d.adjunto) {
@@ -155,16 +161,13 @@ export function rutasChats({ bd, cifrado, meta, ia }: { bd: Bd; cifrado: Cifrado
       if (d.texto.length > 1024) return c.json({ error: "El texto que acompaña a un archivo lleva hasta 1,024 caracteres." }, 400);
       tipo = que.tipo;
       archivo = tipo === "document" ? (a.nombre ?? "documento.pdf") : null;
-      const medio = await meta.subir(acceso.token, x.numero_id, { mime: a.mime, nombre: a.nombre ?? `archivo.${a.mime.split("/")[1]}`, bytes: a.bytes });
-      contenido = { type: tipo, [tipo]: { id: medio, ...(d.texto ? { caption: d.texto } : {}), ...(archivo ? { filename: archivo } : {}) } };
+      const medio = await salida.subir({ mime: a.mime, nombre: a.nombre ?? `archivo.${a.mime.split("/")[1]}`, bytes: a.bytes });
+      mandar = () => salida.archivo(x.telefono, tipo, { id: medio, ...(d.texto ? { caption: d.texto } : {}), ...(archivo ? { filename: archivo } : {}) });
     }
-    const respuesta = await meta.pedir("POST", `${x.numero_id}/messages`, {
-      token: acceso.token,
-      cuerpo: { messaging_product: "whatsapp", recipient_type: "individual", to: x.telefono.length === 10 ? `52${x.telefono}` : x.telefono, ...contenido },
-    }).catch((error: unknown) => {
+    const id = await mandar().catch((error: unknown) => {
       throw error instanceof MetaRechazo && error.codigo === 131047 ? new MetaRechazo(PASARON, error.codigo) : error;
     });
-    const id = await guardarSaliente(bd, { respuesta, numero: x.numero_id, telefono: x.telefono, tipo, texto: d.texto || null, autor: c.get("quien").nombre, adjunto: d.adjunto, archivo });
+    await guardarSaliente(bd, { id, numero: x.numero_id, telefono: x.telefono, tipo, texto: d.texto || null, autor: c.get("quien").nombre, adjunto: d.adjunto, archivo });
     return c.json({ id }, 201);
   });
 

@@ -158,8 +158,21 @@ test("cada nota se lee como lo que es", () => {
   ] as const) assert.equal(leer(t, "Llamada"), esperado, t);
 });
 
+test("lo que pasó con los envíos de esta app también cuenta", () => {
+  assert.deepEqual(motivos({ chat: { dia: hace(5), entra: true } }), ["actividad_reciente"]);
+  assert.match(ver({ chat: { dia: hace(5), entra: false } }).razones[0]!.detalle, /Se le contestó por WhatsApp/);
+  // Si un ejecutivo lo trabajó después, manda su nota.
+  assert.match(ver({ chat: { dia: hace(20), entra: true }, seguimientos: [nota(3, "se le llamó")] }).razones[0]!.detalle, /hace 3 días/);
+  assert.deepEqual(motivos({ fallo: { dia: hace(200), codigo: 131026 } }), ["numero_inexistente"], "sin WhatsApp no se vuelve a intentar");
+  assert.deepEqual(motivos({ fallo: { dia: hace(50), codigo: 131026 }, cotizaciones: [cotizacion({ dia: hace(40) })] }), [], "volvió a cotizar: puede que ya tenga");
+  assert.deepEqual(motivos({ fallo: { dia: hace(3), codigo: 131049 } }), ["envio_fallido"]);
+  assert.deepEqual(motivos({ fallo: { dia: hace(8), codigo: 131049 } }), []);
+});
+
 test("la lista es de un día hábil", () => {
   assert.equal(diaHabil("2026-12-30"), "2026-12-30");
   assert.equal(diaHabil("2027-01-02"), "2027-01-04");
   assert.equal(diaHabil("2027-01-03"), "2027-01-04");
+  // Festivos: de fecha fija, los que se recorren al lunes y el cambio de gobierno.
+  for (const [dia, habil] of [["2027-01-01", "2027-01-04"], ["2027-02-01", "2027-02-02"], ["2027-02-05", "2027-02-05"], ["2027-03-15", "2027-03-16"], ["2027-09-16", "2027-09-17"], ["2027-11-15", "2027-11-16"], ["2026-12-25", "2026-12-28"], ["2030-10-01", "2030-10-02"], ["2027-10-01", "2027-10-01"]] as const) assert.equal(diaHabil(dia), habil, dia);
 });

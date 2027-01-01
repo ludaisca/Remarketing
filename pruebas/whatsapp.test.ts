@@ -78,8 +78,8 @@ test("busca los números y los conecta sin quitar a las otras apps", async () =>
   const [n] = c.json.numeros;
   assert.deepEqual([n.calidad, n.limite, n.estado, n.waba], ["GREEN", "TIER_2K", "CONNECTED", "Clínica Norte"]);
   assert.deepEqual([...m.meta.cuentas[CUENTA]!.apps], ["800000000000009", m.meta.appId]);
-  const e = await m.pedir("PUT", `/api/numeros/${NUMERO}`, { alias: "Recepción", segmentos: ["cliente", "cliente"] });
-  assert.deepEqual([e.json.numeros[0].alias, e.json.numeros[0].segmentos], ["Recepción", ["cliente"]]);
+  const e = await m.pedir("PUT", `/api/numeros/${NUMERO}`, { alias: "Recepción", segmentos: ["cliente", "cliente"], esferas: ["NORTE"], por_dia: 150 });
+  assert.deepEqual([e.json.numeros[0].alias, e.json.numeros[0].segmentos, e.json.numeros[0].esferas, e.json.numeros[0].por_dia], ["Recepción", ["cliente"], ["NORTE"], 150]);
 });
 
 test("un número nuevo se activa con su PIN", async () => {
@@ -152,7 +152,8 @@ test("la prueba solo contesta a quien escribió, y los avisos llevan su entrega"
   const leer = async () => (await m.bd`select estado, error, entregado_en is not null as entregado, leido_en is not null as leido from mensajes where id = ${s!.id}`)[0];
   assert.deepEqual(await leer(), { estado: "leido", error: null, entregado: true, leido: true }, "los avisos pueden llegar en desorden");
   await estado("failed", { errors: [{ code: 131049, title: "x", error_data: { details: "No entregado" } }] });
-  assert.deepEqual([(await leer())!.estado, (await leer())!.error], ["fallido", "No entregado"]);
+  assert.equal((await leer())!.estado, "fallido");
+  assert.match((await leer())!.error, /esperar al menos 24 horas/, "se explica en español");
   assert.equal((await m.pedir("GET", `/api/numeros/${NUMERO}/prueba`)).json.enviados[0].estado, "fallido");
 
   m.meta.falla = (p) => (p.ruta.endsWith("/messages") ? { estado: 400, codigo: 131031, mensaje: "Account locked" } : undefined);

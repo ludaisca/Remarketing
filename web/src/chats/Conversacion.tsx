@@ -164,13 +164,14 @@ function Burbuja({ cual, m, junta, alCambiar }: { cual: string; m: Mensaje; junt
       <div className={cn("relative grid gap-1.5 rounded-2xl px-3 py-2 text-sm shadow-xs", m.entra ? "rounded-tl-md bg-card" : "rounded-tr-md bg-[color-mix(in_oklab,var(--primary)_16%,var(--card))]")}>
         {m.cita && <span className="block border-l-3 border-primary/60 bg-foreground/5 px-2 py-1 text-xs text-muted-foreground"><span className="block font-medium text-foreground">{m.cita.entra ? "Su mensaje" : "Tu mensaje"}</span><span className="line-clamp-2">{contenido(m.cita)}</span></span>}
         {esArchivo && <Archivo cual={cual} m={m} alCambiar={alCambiar} />}
+        {m.tipo === "template" && m.adjunto && <Archivo cual={cual} m={{ ...m, tipo: "image" }} alCambiar={alCambiar} />}
         {m.tipo === "location" && <Lugar texto={m.texto ?? ""} />}
         {texto && <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">{conEnlaces(texto)}</p>}
         <span className="flex items-center justify-end gap-1.5 text-[0.6875rem] text-muted-foreground tabular-nums">
           {m.baja && <span className="font-medium text-destructive">Pidió la baja</span>}
           {m.prueba && <span>Prueba</span>}
           {m.tipo === "template" && !m.prueba && <span>Campaña</span>}
-          {m.autor && <span className="max-w-32 truncate">{m.autor}</span>}
+          {m.autor && m.autor !== "Campaña" && <span className="max-w-32 truncate">{m.autor}</span>}
           <time dateTime={m.fecha}>{hora(m.fecha)}</time>{!m.entra && <Palomitas estado={m.estado} />}
         </span>
         {m.reaccion && <span aria-label={`Reaccionó con ${m.reaccion}`} className={cn("absolute -bottom-3.5 rounded-full border bg-card px-1.5 py-0.5 text-sm leading-none shadow-xs", m.entra ? "left-2" : "right-2")}>{m.reaccion}</span>}
@@ -255,8 +256,11 @@ function Redactor({ cual, p, alMandar }: { cual: string; p: Persona; alMandar: (
   const nota = (t: string) => <p className="border-t bg-background px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-center text-sm text-muted-foreground">{t}</p>;
   if (!edita) return nota("Tu usuario puede leer las conversaciones, pero no contestar.");
   if (!p.activo) return nota("Este número ya no está conectado, así que no se puede contestar desde él.");
+  if (!p.entro_en) return nota("Todavía no contesta. Cuando escriba, se le podrá responder aquí durante 24 horas.");
   if (!limite) return nota("Pasaron más de 24 horas desde su último mensaje y WhatsApp ya no deja contestarle. Si vuelve a escribir, se abre otra vez.");
 
+  // Por Colibly solo se puede mandar texto.
+  const conArchivos = p.via === "meta";
   const mandar = async () => {
     if ((!texto.trim() && !archivo) || envio.ocupado) return;
     const bien = await envio.hacer(async () => {
@@ -292,7 +296,7 @@ function Redactor({ cual, p, alMandar }: { cual: string; p: Persona; alMandar: (
       {avisos.map((a) => <Aviso key={a} tono="ojo">{a}</Aviso>)}
       {archivo && <div className="flex items-center gap-2 justify-self-start rounded-lg bg-muted py-1 pr-1 pl-3 text-sm"><PaperclipIcon aria-hidden className="size-4 text-muted-foreground" /><span className="max-w-56 truncate">{archivo.name || "Foto pegada"}</span><Button type="button" variant="ghost" size="icon-xs" aria-label="Quitar el archivo" onClick={() => setArchivo(undefined)}><XIcon /></Button></div>}
       <div className="flex items-end gap-1.5">
-        <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar foto, video o PDF" title="Adjuntar foto, video o PDF" onClick={() => entrada.current?.click()}><PaperclipIcon /></Button>
+        {conArchivos && <Button type="button" variant="ghost" size="icon" aria-label="Adjuntar foto, video o PDF" title="Adjuntar foto, video o PDF" onClick={() => entrada.current?.click()}><PaperclipIcon /></Button>}
         <input ref={entrada} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,application/pdf" className="hidden" tabIndex={-1} aria-hidden onChange={(e) => { setArchivo(e.target.files?.[0]); e.target.value = ""; }} />
         <Textarea
           ref={campo} value={texto} rows={1} maxLength={4096} aria-label="Mensaje" placeholder={idea.ocupado ? "Escribiendo una propuesta…" : "Escribe un mensaje"} disabled={idea.ocupado} readOnly={envio.ocupado} enterKeyHint={enTelefono ? "enter" : "send"}
@@ -300,7 +304,7 @@ function Redactor({ cual, p, alMandar }: { cual: string; p: Persona; alMandar: (
           onChange={(e) => setTexto(e.target.value)}
           onPaste={(e) => {
             const f = [...e.clipboardData.files].find((x) => x.type.startsWith("image/"));
-            if (f) { e.preventDefault(); setArchivo(f); }
+            if (f && conArchivos) { e.preventDefault(); setArchivo(f); }
           }}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.shiftKey || enTelefono || e.nativeEvent.isComposing) return;

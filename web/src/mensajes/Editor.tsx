@@ -194,7 +194,7 @@ function Mandar({ abierta, c, avisos, sinLectura, alMandar, alCerrar }: { abiert
   const { ocupado, error, hacer } = useEnvio();
   const [numero, setNumero] = useState("");
   const vivas = new Set(c.plantillas.filter((p) => !["REJECTED", "DELETED"].includes(p.estado)).map((p) => p.waba_id));
-  const libres = (datos?.numeros ?? []).filter((n) => !vivas.has(n.waba_id));
+  const libres = (datos?.numeros ?? []).filter((n) => n.waba_id !== null && !vivas.has(n.waba_id));
   const elegido = numero || libres[0]?.id || "";
   const mandar = async () => {
     if (!(await hacer(() => api("/plantillas", { metodo: "POST", cuerpo: { copy: c.id, numero: elegido } })))) return;
@@ -208,7 +208,7 @@ function Mandar({ abierta, c, avisos, sinLectura, alMandar, alCerrar }: { abiert
     >
       {avisos.length > 0 && <div className="grid gap-2 rounded-lg border p-3"><h3 className="text-sm font-medium">Antes de mandarlo</h3><Hallazgos lista={avisos} bien="" /></div>}
       {sinLectura && <Aviso tono="ojo">Este texto no tiene la segunda lectura de la IA. Léelo con calma: lo que se aprueba es lo que se manda.</Aviso>}
-      {datos && !libres.length && <Aviso tono="ojo">{datos.numeros.length ? "Ya está en las cuentas de todos tus números." : "Primero conecta un número en la sección Números."}</Aviso>}
+      {datos && !libres.length && <Aviso tono="ojo">{datos.numeros.some((n) => n.via === "meta") ? "Ya está en las cuentas de todos tus números." : "Primero conecta un número directo a Meta en la sección Números."}</Aviso>}
       {libres.length > 0 && (
         <Field>
           <FieldLabel htmlFor="m-numero">Número que lo va a usar</FieldLabel>

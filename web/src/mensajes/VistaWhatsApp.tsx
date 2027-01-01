@@ -5,14 +5,14 @@ import { urlImagen } from "./comun";
 
 // Los colores son los de WhatsApp en modo claro, no los de la app: así lo ve
 // quien lo recibe.
-export function VistaWhatsApp({ cuerpo, botones, imagen, corta }: { cuerpo: string; botones: string[]; imagen: string | null; corta?: boolean }) {
+export function VistaWhatsApp({ cuerpo, botones, imagen, corta, sinPie }: { cuerpo: string; botones: string[]; imagen: string | null; corta?: boolean; sinPie?: boolean }) {
   return (
     <div className="grid w-full max-w-80 gap-1 text-[14px] leading-snug text-[#111b21]">
       <div className="overflow-hidden rounded-lg rounded-tl-none bg-white shadow-sm">
         {imagen && <img src={urlImagen(imagen)} alt="" loading="lazy" className="w-full p-1 [border-radius:10px]" />}
         <div className="grid gap-1.5 px-2.5 pt-1.5 pb-2">
           <p className={corta ? "line-clamp-[9] break-words whitespace-pre-wrap" : "break-words whitespace-pre-wrap"}>{conFormato((cuerpo || "Escribe el mensaje…").replaceAll(VARIABLE, "Laura"))}</p>
-          <p className="text-[12.5px] text-[#667781]">{PIE}</p>
+          {!sinPie && <p className="text-[12.5px] text-[#667781]">{PIE}</p>}
         </div>
       </div>
       {botones.filter(Boolean).map((b, i) => (

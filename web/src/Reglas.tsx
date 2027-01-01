@@ -22,7 +22,7 @@ const FIJAS: [string, string[]][] = [
   ]],
   ["Espera sin seguimiento de una persona", [
     "Leads y oportunidades, 30 días. Clientes, 90 días.",
-    "Una plantilla del ejecutivo detiene 15 días. Un mensaje de campaña, 30.",
+    "Una plantilla del ejecutivo detiene 15 días. Un mensaje de campaña, 30. Si WhatsApp no pudo entregarlo, se vuelve a intentar a los 7 días.",
     "Un registro o una cotización nueva detiene 30 días. Si es cliente y nunca tuvo seguimiento, 90.",
     "Los avisos automáticos de Limenka no cuentan, aunque digan “Seguimiento automático”.",
   ]],

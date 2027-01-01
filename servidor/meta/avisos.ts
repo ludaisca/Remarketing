@@ -4,6 +4,7 @@ import { anotarEnChat, type Sql, tocarChat } from "../chats/guardar.js";
 import { bloquear, type BloqueoNuevo } from "../seleccion/bloqueos.js";
 import { sinLada } from "../seleccion/telefono.js";
 import { ahoraEnMexico } from "../tiempo.js";
+import { explicar } from "./cliente.js";
 import { pideBaja, RESPUESTA_BAJA } from "./bajas.js";
 
 // Los avisos que manda Meta. Cada parte se lee por separado: una que cambie de
@@ -41,6 +42,19 @@ const CAMBIOS = new Set([
 ]);
 
 const ORDEN = ["aceptado", "enviado", "entregado", "leido", "fallido"];
+export interface CambioDeEstado { id: string; estado: string; entregado: Date | null; leido: Date | null; codigo: number | null; error: string | null }
+
+/** Anota cómo va un mensaje que salió. Los avisos llegan en desorden: nunca retrocede. Devuelve el teléfono, o null si no salió de aquí. */
+export async function ponerEstado(bd: Sql, x: CambioDeEstado): Promise<string | null> {
+  const entregado = x.entregado ?? x.leido;
+  const [m] = await bd<{ telefono: string }[]>`
+    update mensajes set
+      estado = case when array_position(${ORDEN}::text[], ${x.estado}) > coalesce(array_position(${ORDEN}::text[], estado), 0) then ${x.estado} else estado end,
+      error = coalesce(${x.error ? explicar(x.codigo ?? 0, x.error) : null}, error), codigo = coalesce(${x.codigo}, codigo),
+      entregado_en = least(entregado_en, ${entregado}), leido_en = least(leido_en, ${x.leido})
+    where id = ${x.id} and not entra returning telefono`;
+  return m?.telefono ?? null;
+}
 const ESTADOS: Record<string, string> = { sent: "enviado", delivered: "entregado", read: "leido", played: "leido", failed: "fallido" };
 
 const leidos = <T extends z.ZodType>(forma: T, v: unknown): z.output<T>[] =>
@@ -52,7 +66,7 @@ const leidos = <T extends z.ZodType>(forma: T, v: unknown): z.output<T>[] =>
 
 // Quien escribe por WhatsApp tiene un número real aunque parezca inventado: no
 // se descarta ninguno. Si alguien oculta su teléfono llega un identificador.
-const telefonoDe = (crudo: string): string => (/^\+?\d+$/.test(crudo) ? sinLada(crudo) : crudo);
+export const telefonoDe = (crudo: string): string => (/^\+?\d+$/.test(crudo) ? sinLada(crudo) : crudo);
 
 const limpio = (x: string | undefined) => x?.replaceAll("\u0000", "").trim().slice(0, 4096) || null;
 function textoDe(m: z.output<typeof mensaje>): string | null {
@@ -119,17 +133,13 @@ export async function recibirAviso(bd: Bd, app: number, cuerpo: unknown, ahora =
           if (!nuevo) continue;
           const cuando = new Date(s.timestamp * 1000);
           const e = s.errors?.[0];
-          const error = nuevo === "fallido" ? (e?.error_data?.details ?? e?.message ?? e?.title ?? "Meta no dijo por qué") : null;
-          const r = await tx`
-            update mensajes set
-              estado = case when array_position(${ORDEN}::text[], ${nuevo}) > coalesce(array_position(${ORDEN}::text[], estado), 0) then ${nuevo} else estado end,
-              error = coalesce(${error}, error),
-              entregado_en = case when ${nuevo} in ('entregado', 'leido') then least(coalesce(entregado_en, ${cuando}), ${cuando}) else entregado_en end,
-              leido_en = case when ${nuevo} = 'leido' then least(coalesce(leido_en, ${cuando}), ${cuando}) else leido_en end
-            where id = ${s.id} and not entra returning telefono`;
-          if (r[0]) await tocarChat(tx, numeroId, r[0].telefono as string);
+          const telefono = await ponerEstado(tx, {
+            id: s.id, estado: nuevo, entregado: nuevo === "entregado" ? cuando : null, leido: nuevo === "leido" ? cuando : null, codigo: e?.code ?? null,
+            error: nuevo === "fallido" ? (e?.error_data?.details ?? e?.message ?? e?.title ?? "Meta no dijo por qué") : null,
+          });
+          if (telefono) await tocarChat(tx, numeroId, telefono);
           // Lo mandó otro sistema por el mismo número: cuenta para no escribirle dos veces en 30 días.
-          if (!r.count && s.recipient_id && s.pricing?.category === "marketing" && nuevo !== "fallido") {
+          if (!telefono && s.recipient_id && s.pricing?.category === "marketing" && nuevo !== "fallido") {
             await anotarEnvios(tx, [{ telefono: telefonoDe(s.recipient_id), dia: ahoraEnMexico(cuando).dia }]);
           }
         }

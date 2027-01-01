@@ -10,7 +10,7 @@ export interface FilaDeChat {
 }
 export interface Persona {
   numero_id: string; telefono: string; perfil: string | null; nombre: string | null; segmento: Tipo | null; registro: Registro | null; turno: number | null; en_limenka: boolean; numero: string;
-  activo: boolean; entro_en: string | null; sin_leer: number; baja: boolean; etiquetas: number[];
+  activo: boolean; via: "meta" | "colibly"; entro_en: string | null; sin_leer: number; baja: boolean; etiquetas: number[];
   calificacion: { nivel: Nivel; resumen: string; equipo: string | null; siguiente: string | null; calificada_en: string; vieja: boolean } | null;
 }
 export interface Mensaje {

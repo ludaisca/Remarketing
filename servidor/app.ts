@@ -6,16 +6,14 @@ import { compress } from "hono/compress";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
-import type { Bd } from "./bd.js";
 import type { Ayudante } from "./chats/ayudante.js";
-import type { Cifrado } from "./cifrado.js";
 import type { Config } from "./config.js";
 import type { IA } from "./ia/ia.js";
 import type { Motor } from "./limenka/motor.js";
-import type { ClienteMeta } from "./meta/cliente.js";
+import type { Cartero } from "./envios/cartero.js";
 import type { Vigilante } from "./meta/vigilante.js";
 import { rutasArtes } from "./rutas/artes.js";
-import { rutasAvisos } from "./rutas/avisos.js";
+import { rutasAvisos, rutasAvisosDeColibly } from "./rutas/avisos.js";
 import { leerCuerpo } from "./rutas/comun.js";
 import { rutasBajas } from "./rutas/bajas.js";
 import { rutasChats, rutasEtiquetas } from "./rutas/chats.js";
@@ -24,17 +22,20 @@ import { rutasCopys, rutasPlantillas } from "./rutas/copys.js";
 import { rutasDatos } from "./rutas/datos.js";
 import { rutasDescargas } from "./rutas/descargas.js";
 import { rutasEmpresas, rutasEquipos, rutasImagenes } from "./rutas/equipos.js";
+import { rutasEnvios } from "./rutas/envios.js";
 import { rutasIA } from "./rutas/ia.js";
 import { rutasInicio } from "./rutas/inicio.js";
 import { rutasNumeros } from "./rutas/numeros.js";
 import { rutasNovedades, rutasPreferencias } from "./rutas/novedades.js";
 import { rutasSeleccion } from "./rutas/seleccion.js";
 import { rutasUsuarios } from "./rutas/usuarios.js";
+import type { Conexiones } from "./salida.js";
 import type { Calculadora } from "./seleccion/calculadora.js";
 import { type Entorno, Sesiones } from "./sesion.js";
 
-export interface Partes {
-  bd: Bd; cifrado: Cifrado; motor: Motor; calculadora: Calculadora; meta: ClienteMeta; vigilante: Vigilante; ayudante: Ayudante; ia: IA; config: Config; carpetaWeb: string | null;
+export interface Partes extends Conexiones {
+  motor: Motor; calculadora: Calculadora; vigilante: Vigilante; ayudante: Ayudante; cartero: Cartero; ia: IA; config: Config; carpetaWeb: string | null;
+  ahora?: () => Date;
 }
 
 const COMUN = 32 * 1024;
@@ -42,7 +43,8 @@ const COMUN = 32 * 1024;
 const CON_ARCHIVO = /^\/api\/(bajas\/importar|imagenes|chats\/adjuntos)$/;
 
 export function crearApp(o: Partes): Hono {
-  const { bd, cifrado, calculadora, meta, ia, config } = o;
+  const { bd, cifrado, calculadora, meta, colibly, ia, config } = o;
+  const conexiones: Conexiones = { bd, cifrado, meta, colibly };
   const sesiones = new Sesiones(bd, config);
   const app = new Hono();
 
@@ -69,7 +71,9 @@ export function crearApp(o: Partes): Hono {
     }
   });
 
-  app.route("/avisos/meta", rutasAvisos({ bd, cifrado, vigilante: o.vigilante, ayudante: o.ayudante }));
+  const puerta = { bd, cifrado, vigilante: o.vigilante, ayudante: o.ayudante };
+  app.route("/avisos/meta", rutasAvisos(puerta));
+  app.route("/avisos/colibly", rutasAvisosDeColibly(puerta));
 
   const api = new Hono<Entorno>();
   api.use(async (c, sigue) => {
@@ -110,16 +114,17 @@ export function crearApp(o: Partes): Hono {
   api.route("/datos", rutasDatos({ bd }));
   api.route("/seleccion", rutasSeleccion({ bd, calculadora }));
   api.route("/usuarios", rutasUsuarios({ bd, adminUsuario: config.adminUsuario }));
-  api.route("/numeros", rutasNumeros({ bd, cifrado, meta }));
+  api.route("/numeros", rutasNumeros(conexiones));
   api.route("/empresas", rutasEmpresas({ bd }));
   api.route("/equipos", rutasEquipos({ bd }));
   api.route("/imagenes", rutasImagenes({ bd }));
   api.route("/copys", rutasCopys({ bd, ia }));
   api.route("/artes", rutasArtes({ bd, ia }));
-  api.route("/plantillas", rutasPlantillas({ bd, cifrado, meta }));
+  api.route("/plantillas", rutasPlantillas(conexiones));
   api.route("/ia", rutasIA({ bd, ia }));
-  api.route("/chats", rutasChats({ bd, cifrado, meta, ia }));
+  api.route("/chats", rutasChats({ ...conexiones, ia }));
   api.route("/etiquetas", rutasEtiquetas({ bd }));
+  api.route("/envios", rutasEnvios({ ...conexiones, cartero: o.cartero, ahora: o.ahora ?? (() => new Date()) }));
   api.route("/inicio", rutasInicio({ bd }));
   api.route("/novedades", rutasNovedades({ bd }));
   api.route("/preferencias", rutasPreferencias({ bd }));

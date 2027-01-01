@@ -1,17 +1,18 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import type { Fragment } from "postgres";
 import { z } from "zod";
 import type { Bd } from "../bd.js";
 import { guardarSaliente } from "../chats/guardar.js";
-import type { Cifrado } from "../cifrado.js";
+import { conHallazgos as mostrar, type FilaDeCopy, leerCopys, MUERTAS } from "../copys/leer.js";
 import { type Encargo, redactar, revisarConIA } from "../copys/redactor.js";
-import { ENFOQUES, type Enfoque, type Equipo, type Hallazgo, MAX_BOTON, MAX_CUERPO, PIE, revisar, SEGMENTOS, type Segmento, VARIABLE } from "../copys/revisar.js";
+import { ENFOQUES, type Equipo, MAX_BOTON, MAX_CUERPO, PIE, SEGMENTOS, type Segmento, VARIABLE } from "../copys/revisar.js";
 import { FallaDeIA } from "../ia/google.js";
 import type { IA } from "../ia/ia.js";
 import { leerImagen } from "../imagenes.js";
-import type { ClienteMeta } from "../meta/cliente.js";
 import { abrirApp } from "../meta/numeros.js";
-import { crearPlantilla, enviarPlantilla, nombreDePlantilla, refrescarPlantillas } from "../meta/plantillas.js";
+import { crearPlantilla, nombreDePlantilla, refrescarPlantillas } from "../meta/plantillas.js";
+import { abrirSalida, type Conexiones } from "../salida.js";
 import { sinLada } from "../seleccion/telefono.js";
 import type { Entorno } from "../sesion.js";
 import { ahoraEnMexico } from "../tiempo.js";
@@ -19,14 +20,6 @@ import { escapar, leerCuerpo, numeroDeRuta, validar } from "./comun.js";
 import { columnasDeEquipo, uuid } from "./equipos.js";
 import { fallaDeMeta } from "./numeros.js";
 
-interface Plantilla { id: number; waba_id: string; nombre: string; estado: string; categoria: string | null; motivo: string | null; calidad: string | null; enviada_en: string }
-interface Fila {
-  id: number; empresa: number; empresa_nombre: string; equipo: number; segmento: Segmento; enfoque: Enfoque; cuerpo: string; botones: string[]; imagen: string | null; precio: number | null;
-  origen: "ia" | "persona"; revision: { hallazgos: Hallazgo[]; en: string } | null; archivado: boolean; creado_por: string; creado_en: string; datos: Equipo; plantillas: Plantilla[];
-}
-
-// Una plantilla en uno de estos estados ya no cuenta: el texto se puede volver a cambiar.
-const MUERTAS = ["REJECTED", "DELETED"];
 const texto = {
   cuerpo: z.string().transform((t) => t.replace(/\r/g, "").trim()).pipe(z.string().min(1, "Escribe el mensaje.").max(MAX_CUERPO, `El mensaje lleva hasta ${MAX_CUERPO} caracteres.`)),
   botones: z.array(z.string().trim().min(1, "Hay un botón sin texto.").max(MAX_BOTON, `Cada botón lleva hasta ${MAX_BOTON} caracteres.`)).min(1, "Pon al menos un botón.").max(3, "Hasta 3 botones."),
@@ -35,19 +28,7 @@ const texto = {
 const aQuien = { empresa: z.number("Elige la empresa.").int().positive(), equipo: z.number("Elige el equipo.").int().positive(), segmento: z.enum(SEGMENTOS, "Elige a quién va.") };
 
 const hoyEs = () => ahoraEnMexico().dia;
-const conHallazgos = ({ datos, ...f }: Fila) => ({
-  ...f, equipo_nombre: datos.nombre, hallazgos: revisar(f, datos, hoyEs()), editable: f.plantillas.every((p) => MUERTAS.includes(p.estado)),
-});
-
-async function leerCopys(bd: Bd, filtro: Fragment): Promise<Fila[]> {
-  return bd<Fila[]>`
-    select c.id, c.empresa, m.nombre as empresa_nombre, c.equipo, c.segmento, c.enfoque, c.cuerpo, c.botones, c.imagen, c.origen,
-      (select a.precio::float8 from artes a where c.imagen in (a.cuadrado, a.horizontal) order by a.id desc limit 1) as precio, c.revision, c.archivado, c.creado_por, c.creado_en,
-      (select to_jsonb(x) from (select ${columnasDeEquipo(bd)}) x) as datos,
-      coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'waba_id', p.waba_id, 'nombre', p.nombre, 'estado', p.estado, 'categoria', p.categoria, 'motivo', p.motivo, 'calidad', p.calidad,
-        'enviada_en', p.enviada_en) order by p.id desc) from plantillas p where p.copy = c.id), '[]') as plantillas
-    from copys c join empresas m on m.id = c.empresa join equipos e on e.id = c.equipo where ${filtro} order by c.id desc limit 500`;
-}
+const conHallazgos = (f: FilaDeCopy) => mostrar(f, hoyEs());
 
 export function rutasCopys({ bd, ia }: { bd: Bd; ia: IA }): Hono<Entorno> {
   const app = new Hono<Entorno>();
@@ -156,11 +137,12 @@ export function rutasCopys({ bd, ia }: { bd: Bd; ia: IA }): Hono<Entorno> {
 }
 
 /** Lo que sale de la app hacia Meta: solo un administrador. */
-export function rutasPlantillas({ bd, cifrado, meta }: { bd: Bd; cifrado: Cifrado; meta: ClienteMeta }): Hono<Entorno> {
+export function rutasPlantillas(conexiones: Conexiones): Hono<Entorno> {
+  const { bd, cifrado, meta } = conexiones;
   const app = new Hono<Entorno>();
   app.onError((error, c) => fallaDeMeta(c, error));
   const numeroConectado = async (id: string) => {
-    const [n] = await bd<{ id: string; app: number; waba_id: string }[]>`select id, app, waba_id from numeros where id = ${id} and activo`;
+    const [n] = await bd<{ id: string; app: number; waba_id: string }[]>`select id, app, waba_id from numeros where id = ${id} and activo and via = 'meta'`;
     return n ? { ...n, acceso: (await abrirApp(bd, cifrado, n.app))! } : null;
   };
   const desconectado = { error: "Ese número no está conectado." };
@@ -204,10 +186,11 @@ export function rutasPlantillas({ bd, cifrado, meta }: { bd: Bd; cifrado: Cifrad
     if (!quien) return c.json({ error: "Ese teléfono no le ha escrito a este número en las últimas 24 horas. Mándale primero un mensaje desde tu WhatsApp." }, 409);
     const f = (await leerCopys(bd, bd`c.id = ${p.copy}`))[0]!;
     const persona = quien.nombre?.split(/\s+/)[0] || "Laura";
-    const respuesta = await enviarPlantilla(meta, n.acceso.token, {
-      numero: n.id, telefono, plantilla: p.nombre, persona, contenido: f, imagen: f.imagen ? await leerImagen(bd, f.imagen) : null,
-    });
-    await guardarSaliente(bd, { respuesta, numero: n.id, telefono, tipo: "template", texto: f.cuerpo.replaceAll(VARIABLE, persona), autor: c.get("quien").nombre, prueba: true });
+    const salida = (await abrirSalida(conexiones, n.id))!;
+    const i = f.imagen ? await leerImagen(bd, f.imagen) : null;
+    const medio = i && (await salida.subir({ ...i, nombre: i.mime === "image/png" ? "arte.png" : "arte.jpg" }));
+    const id = await salida.plantilla(telefono, { via: "meta", nombre: p.nombre, persona, contenido: f, medio }, randomUUID());
+    await guardarSaliente(bd, { id, numero: n.id, telefono, tipo: "template", texto: f.cuerpo.replaceAll(VARIABLE, persona), autor: c.get("quien").nombre, prueba: true });
     return c.json({ ok: true });
   });
 
