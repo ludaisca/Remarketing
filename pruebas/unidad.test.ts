@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Cifrado, claveCoincide, guardarClave } from "../servidor/cifrado.js";
 import { vencimientoDe } from "../servidor/limenka/cliente.js";
@@ -79,4 +80,13 @@ test("la contraseña se guarda derivada y se comprueba", async () => {
   assert.notEqual(guardada, await guardarClave("contraseña-larga"));
   assert.equal(await claveCoincide("contraseña-larga", guardada), true);
   for (const [clave, h] of [["otra", guardada], ["contraseña-larga", null], ["contraseña-larga", ""], ["", "."]] as const) assert.equal(await claveCoincide(clave, h), false);
+});
+
+test("ningún efecto de la pantalla devuelve algo sin querer", () => {
+  // React llama a lo que devuelve un efecto al cambiar de página. scrollTo ya devuelve
+  // una promesa en los navegadores nuevos, y eso dejaba la app en blanco.
+  const archivos = readdirSync("web/src", { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
+  assert.ok(archivos.length > 30);
+  const malos = archivos.flatMap((f) => [...readFileSync(`web/src/${f}`, "utf8").matchAll(/use(?:Layout)?Effect\(\(\) =>(?!\s*(?:\{|void ))[^\n]*/g)].map((m) => `${f}: ${m[0]}`));
+  assert.deepEqual(malos, []);
 });

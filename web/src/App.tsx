@@ -23,6 +23,7 @@ import { Equipos } from "./mensajes/Equipos";
 import { Etiquetas } from "./Etiquetas";
 import { Inicio } from "./Inicio";
 import { Personalizacion } from "./Personalizacion";
+import { Red } from "./Red";
 import { Seleccion } from "./Seleccion";
 import { Usuarios } from "./Usuarios";
 import { Bajas } from "./whatsapp/Bajas";
@@ -56,7 +57,7 @@ export function App() {
       {yo === null ? <Entrar alEntrar={() => void quienSoy().then(setYo)} /> : (
         <ContextoYo value={yo}>
           <ProveedorDeEstado>
-            <Armazon alSalir={() => void api("/sesion", { metodo: "DELETE" }).then(() => { sessionStorage.clear(); setYo(null); }, () => {})}><Pantalla /></Armazon>
+            <Armazon alSalir={() => void api("/sesion", { metodo: "DELETE" }).then(() => { sessionStorage.clear(); setYo(null); }, () => {})}><Red><Pantalla /></Red></Armazon>
           </ProveedorDeEstado>
         </ContextoYo>
       )}
@@ -66,7 +67,7 @@ export function App() {
 }
 
 const Mudada = ({ a }: { a: string }) => {
-  useEffect(() => ir(a, true), [a]);
+  useEffect(() => void ir(a, true), [a]);
   return null;
 };
 const PANTALLAS: Record<string, () => ReactNode> = {
@@ -77,7 +78,8 @@ const PANTALLAS: Record<string, () => ReactNode> = {
 function Pantalla() {
   const { camino } = useRuta();
   const Cual = PANTALLAS[camino.split("/")[1] ?? ""] ?? Inicio;
-  useEffect(() => scrollTo({ top: 0 }), [camino]);
+  // Con `void`: en los navegadores nuevos scrollTo devuelve una promesa, y React la tomaría por la función de limpieza.
+  useEffect(() => void scrollTo({ top: 0 }), [camino]);
   return <Cual />;
 }
 

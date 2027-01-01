@@ -131,7 +131,7 @@ function Casos({ id }: { id: number }) {
     }, (e: unknown) => setError(mensajeDe(e)));
   }, [id]);
   const caso = d?.casos[n];
-  useEffect(() => setComentario(caso?.comentario ?? ""), [caso?.posicion, caso?.comentario]);
+  useEffect(() => void setComentario(caso?.comentario ?? ""), [caso?.posicion, caso?.comentario]);
 
   const irA = (lugar: number) => {
     setN(lugar);

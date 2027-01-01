@@ -245,7 +245,7 @@ function Redactor({ cual, p, alMandar }: { cual: string; p: Persona; alMandar: (
   const entrada = useRef<HTMLInputElement>(null);
   const [, otraVez] = useState(0);
   const limite = vence(p.entro_en);
-  useEffect(() => sessionStorage.setItem(guardado, texto), [guardado, texto]);
+  useEffect(() => void sessionStorage.setItem(guardado, texto), [guardado, texto]);
   // Para que la cuenta de las 24 horas avance sola.
   useEffect(() => {
     const reloj = setInterval(() => otraVez((n) => n + 1), 30_000);
