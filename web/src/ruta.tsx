@@ -34,10 +34,22 @@ export function ponerConsulta(cambios: Record<string, string | null>, reemplazar
   ir(location.pathname + (s ? `?${s}` : ""), reemplazar);
 }
 
+let paginaActual = "";
+let sinLeer = 0;
+const titular = () => void (document.title = `${sinLeer ? `(${sinLeer}) ` : ""}${paginaActual} · Remarketing`);
 export function useTituloDePagina(titulo: string): void {
   useEffect(() => {
-    document.title = `${titulo} · Remarketing`;
+    paginaActual = titulo;
+    titular();
   }, [titulo]);
+}
+/** Los chats sin leer se ven en la pestaña del navegador aunque se esté en otra. */
+export function useSinLeerEnElTitulo(n: number): void {
+  useEffect(() => {
+    sinLeer = n;
+    titular();
+    return () => void (sinLeer = 0);
+  }, [n]);
 }
 
 export function Enlace({ a, onClick, ...resto }: Omit<ComponentProps<"a">, "href"> & { a: string }) {

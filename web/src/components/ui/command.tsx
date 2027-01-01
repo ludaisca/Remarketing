@@ -55,7 +55,8 @@ function CommandDialog({
       </DialogHeader>
       <DialogContent
         className={cn(
-          "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
+          // En el teléfono va arriba: abajo, el teclado taparía los resultados.
+          "overflow-hidden p-0 max-md:top-0 max-md:bottom-auto max-md:rounded-t-none max-md:rounded-b-2xl max-md:pt-[env(safe-area-inset-top)] max-md:pb-0 md:top-[18%] md:translate-y-0 md:max-w-xl",
           className
         )}
         showCloseButton={showCloseButton}
@@ -72,7 +73,7 @@ function CommandInput({
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
     <div data-slot="command-input-wrapper" className="p-1 pb-0">
-      <InputGroup className="h-8! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!">
+      <InputGroup className="h-(--alto)! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!">
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(

@@ -2,13 +2,14 @@
 
 App independiente para el remarketing por WhatsApp con los datos comerciales de Limenka. Es un proyecto aparte de WAB: no comparte con él código, base de datos ni contenedor, y sus contactos no se cruzan con los de WAB. Hasta el 31 de diciembre de 2026 vivió en la carpeta `remarketing/` de ese repositorio.
 
-**Va a reemplazar a WAB.** Ya conecta números directo a Meta, crea mensajes y artes, y manda pruebas al teléfono propio. **Todavía no envía nada a clientes**: no hay ninguna función de envío masivo.
+**Va a reemplazar a WAB y empieza de cero**: no se traen sus datos. Ya conecta números directo a Meta, recibe y contesta conversaciones, crea mensajes y artes, y manda pruebas al teléfono propio. **Todavía no envía campañas**: no hay ninguna función de envío masivo, y nada se contesta sin una persona.
 
 - Fase 1 (hecha): descarga los datos de Limenka a tablas propias y permite consultarlos.
 - Fase 2 (hecha): reglas de la metodología, lista del día, motivo de cada exclusión y revisión manual de 100 casos.
 - Etapa 1 (hecha): números de WhatsApp conectados directo a Meta, respuestas, bajas y usuarios con permisos.
 - Etapa 2 (hecha): catálogo de equipos y creador de copys con IA, hasta la aprobación de Meta.
 - Etapa 3 (hecha): creador de artes.
+- Chats y personalización (hecho): conversaciones completas, etiquetas, lectura del interés con IA, avisos y apariencia por usuario.
 - Etapa 4 (pendiente): envíos, apagados hasta que alguien los encienda.
 - Etapa 5 (pendiente): resultados.
 
@@ -44,6 +45,18 @@ La página *Números* trae la guía para conectar uno, paso a paso. Lo que convi
 - Quien contesta BAJA (o algo equivalente) queda en *No contactar* en todos los números. Ahí mismo se importa un CSV `telefono,tipo,fecha` con las bajas, los bloqueados y los últimos envíos de otro sistema.
 - Solo se puede mandar una prueba a un teléfono que le haya escrito a ese número en las últimas 24 horas.
 
+## Chats
+
+Lo que escriben a los números conectados llega a *Chats* (`servidor/chats`).
+
+- **WhatsApp solo deja contestar libremente 24 horas** después del último mensaje de la persona. La pantalla dice cuánto falta y el servidor lo vuelve a comprobar al mandar.
+- `ayudante.ts` trabaja después de cada aviso: baja el archivo (Meta lo borra a los 7 días) y, si se encendió, pasa a texto las notas de voz y lee el interés. Si la app se reinicia, sigue con lo que faltaba.
+- Las fotos, audios y documentos se guardan en la base, en `adjuntos`. Todavía no se borran solos: si la base crece mucho, es lo primero que hay que mirar.
+- **La IA nunca contesta**: propone un texto y una persona lo manda. Lo que gasta sin que nadie lo pida (leer el interés, notas de voz) **nace apagado** y solo mira lo que llega después de encenderlo. Cuenta para el mismo tope del mes.
+- El criterio para decidir el interés se cambia en *Inteligencia artificial*, sin tocar código.
+- Las etiquetas y "No contactar" son de la persona; el interés es de cada conversación.
+- La campana guarda lo que conviene saber sin buscarlo (`novedades.ts`): un número con problemas, una plantilla aprobada o rechazada, alguien listo para comprar.
+
 ## Equipos, copys y artes
 
 - **Equipos es la única fuente de lo que se puede afirmar**: precio, promoción con su último día y una lista de datos. Ni la IA ni una persona pueden mandar a Meta un mensaje con un precio, porcentaje o promesa que no esté ahí.
@@ -56,14 +69,17 @@ La página *Números* trae la guía para conectar uno, paso a paso. Lo que convi
 
 ## Usuarios
 
-Hay tres permisos: *administrador* (números, usuarios, IA y mandar a Meta), *editor* (equipos, copys, artes, revisión y "No contactar") y *solo lectura*. El administrador de las variables de entorno siempre entra, aunque no haya otro usuario.
+Hay tres permisos: *administrador* (números, usuarios, IA y mandar a Meta), *editor* (chats, etiquetas, equipos, copys, artes, revisión y "No contactar") y *solo lectura*, que tampoco descarga archivos CSV. Cada quien cambia su propia apariencia. El administrador de las variables de entorno siempre entra, aunque no haya otro usuario.
 
 ## La interfaz
 
 React con [shadcn/ui](https://ui.shadcn.com/) sobre Base UI y Tailwind 4. El servidor solo entrega los archivos ya construidos, por eso estas librerías van en `devDependencies`.
 
 - **Los componentes de `web/src/components/ui` son nuestros**: shadcn los copia al repositorio. Para agregar uno: `npx shadcn@latest add <nombre>` (dentro del contenedor de Node). Después hay que traducir sus textos en inglés y quitar los que no se usen.
-- **Los colores están en `web/src/tema.css`**, en claro y oscuro. En las pantallas se usan sus nombres (`bg-primary`, `text-muted-foreground`), nunca un color suelto. `primary` marca a quien entra y el gris a quien queda fuera.
+- **Los colores están en `web/src/tema.css`**, en claro y oscuro. En las pantallas se usan sus nombres (`bg-primary`, `text-muted-foreground`), nunca un color suelto: el principal lo elige cada persona. `primary` marca a quien entra y el gris a quien queda fuera.
+- **Personalización** (`apariencia.ts`): color, tema, fondos, letra, espacio y esquinas son variables de CSS. `color.ts` ajusta la luz de cualquier tono hasta que el texto contrasta al menos 4.5 a 1, así que ningún color elegido deja algo ilegible. Se guarda en la cuenta y en el aparato, y `public/antes.js` la pone antes de pintar para que no parpadee.
+- **Las páginas están en `mapa.ts`**: de ahí salen el menú, la barra del teléfono, las pestañas, la búsqueda (Ctrl+K) y la flecha para volver. Una página nueva se agrega ahí y en `App.tsx`.
+- En el teléfono las tablas son listas (`lado` y `resumen` de cada tabla), los filtros van en una hoja y los botones crecen (`--toque`). Los tamaños de botones y campos salen de `--alto`, no de una medida fija.
 - `piezas.tsx` y `Tabla.tsx` tienen lo que comparten las pantallas: página, avisos, filtros, panel lateral y tabla. Las columnas de la tabla se ocultan según el ancho que tenga, no según la ventana.
 - Filtros, orden y página viven en la dirección, así que un enlace abre la misma vista.
 - La política de seguridad solo permite archivos propios: nada de fuentes, scripts ni imágenes de otros sitios.
@@ -76,7 +92,7 @@ React con [shadcn/ui](https://ui.shadcn.com/) sobre Base UI y Tailwind 4. El ser
 
 Después, entra y guarda el token de Limenka en la pantalla. Se cifra con `CLAVE_CIFRADO` y nunca se vuelve a mostrar. Si esa clave cambia, hay que volver a guardar el token de Limenka, las Apps de Meta y la llave de Google. Cambiar `ADMIN_CLAVE` cierra todas las sesiones.
 
-Respalda el volumen `remarketing_bd`: los "No contactar", las revisiones, los ajustes, los números conectados, los usuarios, los copys, los artes y sus imágenes solo existen ahí. Lo demás se puede volver a bajar.
+Respalda el volumen `remarketing_bd`: los "No contactar", las revisiones, los ajustes, los números conectados, los usuarios, los copys, los artes, las conversaciones con sus archivos y las preferencias solo existen ahí. Lo demás se puede volver a bajar.
 
 ## Desarrollo
 
@@ -103,9 +119,10 @@ Las pruebas usan un Limenka, un Meta y un Google simulados, con datos inventados
 | `servidor/limenka` | Cliente del endpoint, tramos, motor de descarga y guardado |
 | `servidor/seleccion` | Teléfonos, equipos, lectura de notas, reglas y cálculo |
 | `servidor/meta` | Cliente de Meta, avisos firmados, plantillas y vigilante |
+| `servidor/chats` | Conversaciones, archivos, lectura del interés y respuesta propuesta |
 | `servidor/copys` | Comprobaciones de un mensaje y redactor con IA |
 | `servidor/ia` | Cliente de Google, llave, costos y tope |
 | `servidor/rutas` | API de la pantalla |
 | `servidor/migraciones` | SQL en orden; se aplica solo al arrancar |
-| `web/src` | Interfaz (`whatsapp`: números, respuestas y bajas; `mensajes`: equipos, copys y artes) |
+| `web/src` | Interfaz (`chats`: conversaciones; `whatsapp`: números y bajas; `mensajes`: equipos, copys y artes) |
 | `pruebas` | Un archivo por tema, cada uno con su propia base |

@@ -7,14 +7,14 @@ import { Input } from "@/components/ui/input";
 import { api, subir } from "../api";
 import { useEnvio, useEstado, useLectura, usePermiso } from "../estado";
 import { cuantos, diaCalendario, fecha, fechaHora, telefono, titulo } from "../formato";
-import { Aviso, Buscador, Cajon, Confirmar, Dato, Filtro, Pagina, Paginas, useUltimo, Vacio, Ventana } from "../piezas";
+import { Aviso, Buscador, Cajon, Confirmar, Dato, Filtro, Filtros, Pagina, Paginas, useUltimo, Vacio, Ventana } from "../piezas";
 import { ir, ponerConsulta, useRuta } from "../ruta";
 import { type Columna, Doble, Tabla } from "../Tabla";
 
 type Origen = "nota" | "persona" | "respuesta" | "importado";
 interface Fila { telefono: string; origen: Origen; detalle: string; nota: string | null; cambiado_en: string; nombre: string | null }
 
-const ORIGENES: Record<Origen, string> = { nota: "Nota en Limenka", respuesta: "Lo pidió por WhatsApp", persona: "Lo marcó alguien aquí", importado: "Viene de WAB" };
+const ORIGENES: Record<Origen, string> = { nota: "Nota en Limenka", respuesta: "Lo pidió por WhatsApp", persona: "Lo marcó alguien aquí", importado: "Importado" };
 const COLUMNAS: Columna<Fila>[] = [
   { titulo: "Persona", ver: (f) => <Doble arriba={<span className="font-medium">{titulo(f.nombre)}</span>} abajo={telefono(f.telefono)} /> },
   { titulo: "Motivo", ver: (f) => <Doble arriba={f.detalle} abajo={f.nota ? `“${f.nota}”` : "Sin nota"} />, desde: "sm", clase: "max-w-64 @5xl/tabla:max-w-md" },
@@ -60,18 +60,16 @@ export function Bajas() {
     <Pagina
       titulo="No contactar" fija
       acciones={<>
-        {admin && <Button variant="outline" onClick={() => setVentana("importar")}><FileUpIcon data-icon="inline-start" /><span className="max-sm:sr-only">Importar de WAB</span></Button>}
+        {admin && <Button variant="outline" onClick={() => setVentana("importar")}><FileUpIcon data-icon="inline-start" />Importar un archivo</Button>}
         {edita && <Button onClick={() => setVentana("agregar")}><PlusIcon data-icon="inline-start" />Agregar</Button>}
       </>}
     >
-      <div role="search" className="flex flex-wrap items-center gap-2">
-        <Buscador valor={valor("texto")} pista="Nombre o teléfono" alCambiar={(t) => ponerConsulta({ texto: t }, true)} />
+      <Filtros buscador={<Buscador valor={valor("texto")} pista="Nombre o teléfono" alCambiar={(t) => ponerConsulta({ texto: t }, true)} />} activos={valor("origen") ? 1 : 0} alLimpiar={limpiar}>
         <Filtro titulo="Origen" todos="Todos los orígenes" valor={valor("origen")} valores={Object.entries(ORIGENES)} alElegir={(v) => ponerConsulta({ origen: v })} />
-        {conFiltros && <Button variant="ghost" onClick={limpiar}>Quitar filtros</Button>}
-      </div>
+      </Filtros>
       {error && <Aviso tono="error">{error}</Aviso>}
       <Tabla
-        nombre="No contactar" columnas={COLUMNAS} filas={r?.filas} clave={(f) => f.telefono} abierta={abierto?.telefono} alAbrir={(f) => () => setAbierto(f)} resumen={(f) => f.detalle}
+        nombre="No contactar" columnas={COLUMNAS} filas={r?.filas} clave={(f) => f.telefono} abierta={abierto?.telefono} alAbrir={(f) => () => setAbierto(f)} resumen={(f) => f.detalle} lado={(f) => fecha(f.cambiado_en)}
         cargando={cargando} pagina={busqueda}
         vacio={<Vacio icono={<BanIcon />} titulo={conFiltros ? "Nadie coincide" : "Nadie ha pedido la baja"} accion={conFiltros && <Button variant="outline" onClick={limpiar}>Quitar filtros</Button>} />}
       />
@@ -102,7 +100,7 @@ export function Bajas() {
         <Field><FieldLabel htmlFor="telefono-baja">Teléfono</FieldLabel><Input id="telefono-baja" name="telefono" type="tel" required minLength={10} placeholder="10 dígitos" autoComplete="off" /></Field>
       </Ventana>
       <Ventana
-        abierta={ventana === "importar"} titulo="Importar de WAB" bajada="Trae a quien pidió la baja o está bloqueado, y la fecha de la última campaña de cada teléfono." accion="Importar" ocupado={envio.ocupado} error={envio.error}
+        abierta={ventana === "importar"} titulo="Importar un archivo" bajada="Para traer de otro sistema a quien pidió la baja, y la fecha de la última campaña de cada teléfono." accion="Importar" ocupado={envio.ocupado} error={envio.error}
         alGuardar={(d) => void importar(d)} alCerrar={() => setVentana(undefined)}
       >
         <Field>

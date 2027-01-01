@@ -71,3 +71,29 @@ export const frase = (t: string | null | undefined): string => {
 };
 
 export const cuantos = (n: number, uno: string, varios: string) => `${numero(n)} ${n === 1 ? uno : varios}`;
+
+const HORA = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const DIA_CORTO = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, day: "numeric", month: "short" });
+const SEMANA = new Intl.DateTimeFormat("es-MX", { timeZone: ZONA, weekday: "long" });
+const CLAVE_DIA = new Intl.DateTimeFormat("sv-SE", { timeZone: ZONA });
+export const hora = (iso: string) => HORA.format(new Date(iso));
+/** El día en la Ciudad de México: "2027-01-31". */
+export const diaDe = (iso: string | number) => CLAVE_DIA.format(new Date(iso));
+/** "Hoy", "Ayer", "Lunes" o la fecha. */
+export function cualDia(iso: string): string {
+  const dias = Math.round((Date.parse(diaDe(Date.now())) - Date.parse(diaDe(iso))) / 86_400_000);
+  if (dias === 0) return "Hoy";
+  if (dias === 1) return "Ayer";
+  const d = new Date(iso);
+  if (dias > 1 && dias < 7) return frase(SEMANA.format(d));
+  return ANIO.format(d) === ANIO.format(new Date()) ? DIA_CORTO.format(d) : DIA.format(d);
+}
+/** En una lista: la hora si fue hoy, el día si fue antes. */
+export const momento = (iso: string) => (diaDe(iso) === diaDe(Date.now()) ? hora(iso) : cualDia(iso));
+/** "ahora", "5 min", "3 h" o el día. */
+export function haceCuanto(iso: string): string {
+  const min = Math.floor((Date.now() - Date.parse(iso)) / 60_000);
+  if (min < 1) return "ahora";
+  if (min < 60) return `${min} min`;
+  return min < 24 * 60 ? `${Math.floor(min / 60)} h` : cualDia(iso);
+}

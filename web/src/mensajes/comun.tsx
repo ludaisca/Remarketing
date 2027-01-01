@@ -36,7 +36,8 @@ export const urlImagen = (id: string) => `/api/imagenes/${id}`;
 export const Foto = ({ id, alt, className }: { id: string; alt: string; className?: string }) => <img src={urlImagen(id)} alt={alt} loading="lazy" className={cn("bg-white object-contain", className)} />;
 
 /** Achica la imagen en el navegador antes de subirla y la deja en JPG, o en PNG si tiene transparencia. */
-export async function subirImagen(archivo: Blob, lado = 1600): Promise<{ id: string; ancho: number; alto: number }> {
+export const subirImagen = async (archivo: Blob, lado?: number) => subir<{ id: string; ancho: number; alto: number }>("/imagenes", await achicar(archivo, lado));
+export async function achicar(archivo: Blob, lado = 1600): Promise<Blob> {
   const img = await createImageBitmap(archivo).catch(() => {
     throw new ErrorApi(0, "No se pudo abrir la imagen. Usa un archivo JPG, PNG o WebP.");
   });
@@ -48,7 +49,7 @@ export async function subirImagen(archivo: Blob, lado = 1600): Promise<{ id: str
   c.imageSmoothingQuality = "high";
   c.drawImage(img, 0, 0, lienzo.width, lienzo.height);
   const transparente = archivo.type !== "image/jpeg" && c.getImageData(0, 0, lienzo.width, lienzo.height).data.some((v, i) => i % 4 === 3 && v < 250);
-  return subir("/imagenes", await aArchivo(lienzo, transparente ? "image/png" : "image/jpeg"));
+  return aArchivo(lienzo, transparente ? "image/png" : "image/jpeg");
 }
 export const aArchivo = (lienzo: HTMLCanvasElement, tipo: "image/png" | "image/jpeg") =>
   new Promise<Blob>((listo, falla) => lienzo.toBlob((b) => (b ? listo(b) : falla(new ErrorApi(0, "No se pudo preparar la imagen."))), tipo, 0.9));

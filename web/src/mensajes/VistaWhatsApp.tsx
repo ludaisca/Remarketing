@@ -11,7 +11,7 @@ export function VistaWhatsApp({ cuerpo, botones, imagen, corta }: { cuerpo: stri
       <div className="overflow-hidden rounded-lg rounded-tl-none bg-white shadow-sm">
         {imagen && <img src={urlImagen(imagen)} alt="" loading="lazy" className="w-full p-1 [border-radius:10px]" />}
         <div className="grid gap-1.5 px-2.5 pt-1.5 pb-2">
-          <p className={corta ? "line-clamp-[9] break-words whitespace-pre-wrap" : "break-words whitespace-pre-wrap"}>{conFormato(cuerpo || "Escribe el mensaje…")}</p>
+          <p className={corta ? "line-clamp-[9] break-words whitespace-pre-wrap" : "break-words whitespace-pre-wrap"}>{conFormato((cuerpo || "Escribe el mensaje…").replaceAll(VARIABLE, "Laura"))}</p>
           <p className="text-[12.5px] text-[#667781]">{PIE}</p>
         </div>
       </div>
@@ -22,8 +22,8 @@ export function VistaWhatsApp({ cuerpo, botones, imagen, corta }: { cuerpo: stri
   );
 }
 
-/** *negritas*, _cursivas_ y un nombre de ejemplo, como los muestra WhatsApp. */
-const conFormato = (t: string) => t.replaceAll(VARIABLE, "Laura").split(/(\*[^*\n]+\*|_[^_\n]+_)/).map((x, i) => {
+/** *negritas* y _cursivas_, como las muestra WhatsApp. */
+export const conFormato = (t: string) => t.split(/(\*[^*\n]+\*|_[^_\n]+_)/).map((x, i) => {
   if (/^\*.+\*$/.test(x)) return <strong key={i}>{x.slice(1, -1)}</strong>;
   return /^_.+_$/.test(x) ? <em key={i}>{x.slice(1, -1)}</em> : <Fragment key={i}>{x}</Fragment>;
 });

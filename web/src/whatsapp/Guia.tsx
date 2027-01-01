@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
-import { buttonVariants } from "@/components/ui/button";
 import { Aviso, Pagina } from "../piezas";
-import { Enlace } from "../ruta";
 
 const CAMPOS = [
   "messages", "user_preferences", "message_template_status_update", "message_template_quality_update", "template_category_update", "phone_number_quality_update", "phone_number_name_update",
@@ -25,7 +23,7 @@ function Paso({ n, titulo, children }: { n: number; titulo: string; children: Re
 
 export function Guia() {
   return (
-    <Pagina titulo="Conectar números, paso a paso" acciones={<Enlace a="/numeros" className={buttonVariants({ variant: "outline" })}>Volver a Números</Enlace>}>
+    <Pagina titulo="Conectar números, paso a paso">
       <div className="grid max-w-3xl gap-6 text-sm leading-relaxed">
         <p className="text-muted-foreground">Los pasos 1 a 5 se hacen una sola vez. Después, cada número se agrega con un clic. Los nombres de los botones van en inglés, como están en la documentación de Meta; en tu pantalla pueden salir en español.</p>
         <Aviso tono="ojo">No uses la App que ya tiene WAB. Cada App manda sus avisos a una sola dirección: si cambias la de WAB, sus bots dejan de recibir mensajes. Crea una App nueva, como dice el paso 1.</Aviso>

@@ -3,20 +3,22 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "./api";
 import { useEnvio, useLectura, usePermiso } from "./estado";
 import { fechaHora, nombreMes } from "./formato";
 import { Aviso, Confirmar, Estado, Pagina } from "./piezas";
 
-interface Consumo { id: number; fecha: string; uso: "copys" | "revision" | "fondo"; costo: number; usuario: string }
-interface Datos { activa: boolean; tope: number; gastado: number; mes: string; consumos: Consumo[] }
+interface Consumo { id: number; fecha: string; uso: keyof typeof USOS; costo: number; usuario: string }
+interface Datos { activa: boolean; tope: number; gastado: number; mes: string; consumos: Consumo[]; calificar_desde: string | null; transcribir_desde: string | null; criterio: string; criterio_base: string }
 
-const USOS = { copys: "Escribir mensajes", revision: "Segunda lectura", fondo: "Fondo para un arte" };
+const USOS = { copys: "Escribir mensajes", revision: "Segunda lectura", fondo: "Fondo para un arte", respuesta: "Proponer una respuesta", calificar: "Leer el interés", transcribir: "Pasar voz a texto" };
 const dolares = (n: number, decimales = 2) => `${new Intl.NumberFormat("es-MX", { minimumFractionDigits: decimales, maximumFractionDigits: decimales }).format(n)} USD`;
 
 export function InteligenciaArtificial() {
@@ -33,7 +35,7 @@ export function InteligenciaArtificial() {
         <Card>
           <CardHeader>
             <CardTitle><h2>Llave de Google</h2></CardTitle>
-            <CardDescription>Una sola sirve para escribir mensajes y para hacer los fondos de los artes.</CardDescription>
+            <CardDescription>Una sola sirve para escribir mensajes, hacer artes y leer los chats.</CardDescription>
           </CardHeader>
           <form
             className="contents"
@@ -82,17 +84,52 @@ export function InteligenciaArtificial() {
           </form>
         </Card>
       </div>
+      <Automatico key={`${d.calificar_desde}${d.transcribir_desde}${d.criterio}`} d={d} alGuardar={poner} />
       {d.consumos.length > 0 && (
         <section className="grid gap-2">
           <h2 className="font-medium">Últimos usos</h2>
-          <ul className="divide-y rounded-lg border text-sm">
-            {d.consumos.map((c) => <li key={c.id} className="flex items-center gap-3 px-3 py-2"><span className="min-w-0 flex-1 truncate">{USOS[c.uso]}<span className="text-muted-foreground"> · {c.usuario}</span></span><span className="text-muted-foreground tabular-nums">{fechaHora(c.fecha)}</span><span className="w-24 text-right tabular-nums">{dolares(c.costo, 3)}</span></li>)}
+          <ul className="divide-y rounded-xl border bg-card text-sm">
+            {d.consumos.map((c) => <li key={c.id} className="flex items-center gap-3 px-3 py-2"><span className="min-w-0 flex-1 truncate">{USOS[c.uso]}<span className="text-muted-foreground"> · {c.usuario}</span></span><span className="text-muted-foreground tabular-nums max-sm:hidden">{fechaHora(c.fecha)}</span><span className="w-24 text-right tabular-nums">{dolares(c.costo, 3)}</span></li>)}
           </ul>
         </section>
       )}
       <Confirmar abierto={preguntando} titulo="¿Quitar la llave?" accion="Quitar" peligro alCerrar={() => setPreguntando(false)} alConfirmar={() => void llave.hacer(async () => poner(await api("/ia/llave", { metodo: "DELETE" })))}>
-        Se deja de poder crear mensajes y fondos con IA. Lo que ya está hecho se conserva.
+        La IA deja de escribir mensajes, hacer fondos y leer los chats. Lo que ya está hecho se conserva.
       </Confirmar>
     </Pagina>
+  );
+}
+
+/** Lo que la IA puede hacer sin que nadie se lo pida. Nace apagado y solo mira lo que llega después de encenderlo. */
+function Automatico({ d, alGuardar }: { d: Datos; alGuardar: (d: Datos) => void }) {
+  const { ocupado, error, hacer } = useEnvio();
+  const [calificar, setCalificar] = useState(d.calificar_desde !== null);
+  const [transcribir, setTranscribir] = useState(d.transcribir_desde !== null);
+  const [criterio, setCriterio] = useState(d.criterio || d.criterio_base);
+  const igual = calificar === (d.calificar_desde !== null) && transcribir === (d.transcribir_desde !== null) && criterio === (d.criterio || d.criterio_base);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle><h2>En los chats</h2></CardTitle>
+        <CardDescription>La IA nunca contesta sola: propone y una persona envía. Esto es lo que puede ir leyendo por su cuenta. Cuenta para el mismo tope del mes.</CardDescription>
+      </CardHeader>
+      <form className="contents" onSubmit={(e) => { e.preventDefault(); void hacer(async () => { alGuardar(await api("/ia/automatico", { metodo: "PUT", cuerpo: { calificar, transcribir, criterio } })); toast.success("Guardado"); }); }}>
+        <CardContent className="grid gap-5">
+          <Field orientation="horizontal"><FieldContent><FieldLabel htmlFor="ia-calificar">Leer el interés de cada conversación</FieldLabel><FieldDescription>Unos minutos después de que alguien deja de escribir, dice qué tan cerca está de comprar y qué sigue. Cuesta cerca de medio centavo de dólar por lectura.</FieldDescription></FieldContent><Switch id="ia-calificar" checked={calificar} onCheckedChange={setCalificar} /></Field>
+          <Field orientation="horizontal"><FieldContent><FieldLabel htmlFor="ia-transcribir">Pasar a texto las notas de voz</FieldLabel><FieldDescription>Así se pueden leer y buscar, y la IA las toma en cuenta.</FieldDescription></FieldContent><Switch id="ia-transcribir" checked={transcribir} onCheckedChange={setTranscribir} /></Field>
+          <Field>
+            <FieldLabel htmlFor="ia-criterio">Cómo decidir el interés</FieldLabel>
+            <Textarea id="ia-criterio" value={criterio} maxLength={6000} rows={7} onChange={(e) => setCriterio(e.target.value)} />
+            <FieldDescription>Un renglón por nivel. Escribe lo que de verdad distingue a tus clientes.</FieldDescription>
+          </Field>
+          {!d.activa && (calificar || transcribir) && <Aviso tono="ojo">Falta la llave de Google: mientras no esté, no se lee nada.</Aviso>}
+          {error && <Aviso tono="error">{error}</Aviso>}
+        </CardContent>
+        <CardFooter className="gap-2">
+          <Button type="submit" disabled={ocupado || igual}>Guardar</Button>
+          {criterio !== d.criterio_base && <Button type="button" variant="ghost" onClick={() => setCriterio(d.criterio_base)}>Usar el criterio original</Button>}
+        </CardFooter>
+      </form>
+    </Card>
   );
 }

@@ -33,7 +33,7 @@ export function Equipos() {
       <p className="max-w-3xl text-sm text-muted-foreground">Lo que se promueve. Los mensajes y los artes solo pueden decir lo que está aquí: si un precio cambia o una promoción vence, los que la mencionan se marcan solos.</p>
       {!d && !error && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Cargando"><Skeleton className="h-64 rounded-xl" /><Skeleton className="h-64 rounded-xl" /><Skeleton className="h-64 rounded-xl" /></div>}
       {d?.equipos.length === 0 && (
-        <Vacio className="border border-dashed" icono={<StethoscopeIcon />} titulo="Todavía no hay equipos" accion={edita && <Button onClick={() => setEquipo("nuevo")}>Agregar el primero</Button>}>
+        <Vacio icono={<StethoscopeIcon />} titulo="Todavía no hay equipos" accion={edita && <Button onClick={() => setEquipo("nuevo")}>Agregar el primero</Button>}>
           Empieza con los dos o tres que más se van a promover. Con nombre, precio y una foto sobre fondo blanco basta.
         </Vacio>
       )}

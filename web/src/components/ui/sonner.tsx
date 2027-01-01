@@ -1,11 +1,11 @@
 "use client"
 
-import { useTema } from "@/tema"
+import { useApariencia } from "@/apariencia"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const theme = { claro: "light", oscuro: "dark", sistema: "system" }[useTema()]
+  const theme = { claro: "light", oscuro: "dark", sistema: "system" }[useApariencia().tema]
 
   return (
     <Sonner

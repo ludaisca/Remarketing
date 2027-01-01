@@ -8,7 +8,7 @@ import { mensajeDe, useEstado } from "./estado";
 import { FiltroFechas } from "./fechas";
 import { Ficha } from "./Ficha";
 import { fecha, fechaHora, frase, telefono, titulo } from "./formato";
-import { Aviso, Buscador, Cajon, EtiquetaTipo, Filtro, Pagina, Paginas, useUltimo, Vacio } from "./piezas";
+import { Aviso, Buscador, Cajon, EtiquetaTipo, Filtro, Filtros, Pagina, Paginas, useUltimo, Vacio } from "./piezas";
 import { Enlace, ir, ponerConsulta, useRuta } from "./ruta";
 import { type Columna, Doble, Tabla } from "./Tabla";
 
@@ -23,7 +23,7 @@ interface Fila {
 interface Respuesta { total: number; pagina: number; porPagina: number; orden: string; dir: "asc" | "desc"; filas: Fila[] }
 
 type FiltroDe = { clave: string; titulo: string; todos: string; valores?: [string, string][]; mostrar?: (v: string) => string };
-interface Vista { titulo: string; buscar: string; fecha?: string; filtros: FiltroDe[]; columnas: Columna<Fila>[]; resumen?: (f: Fila) => ReactNode; vacio: string }
+interface Vista { titulo: string; buscar: string; fecha?: string; filtros: FiltroDe[]; columnas: Columna<Fila>[]; resumen?: (f: Fila) => ReactNode; lado?: (f: Fila) => ReactNode; vacio: string }
 
 const lista = (v: string[] | undefined) => (v?.length ? v.map(frase).join(", ") : "—");
 const contacto = (f: Fila) => f.contacto ? titulo(f.contacto) : <span className="text-muted-foreground" title="El contacto no vino en la descarga: se creó antes del periodo o es de una esfera que el token no ve">Sin contacto descargado</span>;
@@ -45,6 +45,7 @@ const VISTAS: Record<string, Vista> = {
       { clave: "tipo", titulo: "Tipo", todos: "Todos los tipos", valores: [["lead", "Lead"], ["oportunidad", "Oportunidad"], ["cliente", "Cliente"]] },
       FASE, CATEGORIA, ESFERA, EJECUTIVO, { clave: "perfil", titulo: "Perfil", todos: "Todos los perfiles", mostrar: frase },
     ],
+    lado: (f) => fecha(f.creado_en ?? null),
     resumen: (f) => [f.fase, f.categoria].map(frase).filter((t) => t !== "—").join(", "),
     columnas: [
       { titulo: "Nombre", orden: "nombre", ver: (f) => <Doble arriba={<span className="font-medium">{titulo(f.nombre)}</span>} abajo={telefono(f.telefono ?? null)} /> },
@@ -59,7 +60,7 @@ const VISTAS: Record<string, Vista> = {
   cotizaciones: {
     titulo: "Cotizaciones", buscar: "Folio, nombre o teléfono", fecha: "Cotizada", vacio: "Ninguna cotización coincide",
     filtros: [{ clave: "estatus", titulo: "Estado", todos: "Todos los estados", valores: [["abierta", "Abierta"], ["cerrada", "Cerrada"], ["descartada", "Descartada"]] }, FASE, CATEGORIA, ESFERA, EJECUTIVO],
-    resumen: (f) => productosDe(f.productos),
+    lado: (f) => fecha(f.fecha ?? null), resumen: (f) => productosDe(f.productos),
     columnas: [
       { titulo: "Folio", orden: "folio", ver: (f) => <Doble arriba={<span className="font-medium">{f.folio ?? "Sin folio"}</span>} abajo={contacto(f)} /> },
       { titulo: "Productos", ver: (f) => <span title={productosDe(f.productos)}>{productosDe(f.productos) || "—"}</span>, desde: "sm", clase: "max-w-64 @6xl/tabla:max-w-80" },
@@ -72,7 +73,7 @@ const VISTAS: Record<string, Vista> = {
   seguimientos: {
     titulo: "Seguimientos", buscar: "Nombre o teléfono", fecha: "Fecha", vacio: "Ningún seguimiento coincide",
     filtros: [{ clave: "canal", titulo: "Canal", todos: "Todos los canales", mostrar: frase }, ESFERA, EJECUTIVO],
-    resumen: (f) => [fechaHora(f.fecha ?? null), f.observaciones ?? f.motivo].filter(Boolean).join(" · "),
+    lado: (f) => fecha(f.fecha ?? null), resumen: (f) => f.observaciones ?? f.motivo ?? "Sin observaciones",
     columnas: [
       { titulo: "Contacto", ver: (f) => <Doble arriba={<span className="font-medium">{contacto(f)}</span>} abajo={telefono(f.telefono ?? null)} /> },
       { titulo: "Canal", ver: (f) => frase(f.canal), desde: "lg", clase: "max-w-40" },
@@ -88,7 +89,7 @@ const VISTAS: Record<string, Vista> = {
       { clave: "estatus", titulo: "Estatus", todos: "Todos los estatus", mostrar: frase },
       { clave: "tipo", titulo: "Tipo", todos: "Todos los tipos", valores: [["venta", "Venta"], ["demo", "Demo"]] }, CATEGORIA, ESFERA, EJECUTIVO,
     ],
-    resumen: (f) => `${frase(f.estatus)}, ${lista(f.categorias)}`,
+    lado: (f) => fecha(f.creado_en ?? null), resumen: (f) => `${frase(f.estatus)}, ${lista(f.categorias)}`,
     columnas: [
       { titulo: "Folio", orden: "folio", ver: (f) => <Doble arriba={<span className="font-medium">{f.folio ?? "Sin folio"}</span>} abajo={contacto(f)} /> },
       { titulo: "Categorías", ver: (f) => lista(f.categorias), desde: "sm", clase: "max-w-52" },
@@ -161,8 +162,10 @@ function TablaDeDatos({ tabla, consulta }: { tabla: string; consulta: URLSearchP
 
   return (
     <Pagina titulo={vista.titulo} fija>
-      <div role="search" className="flex flex-wrap items-center gap-2">
-        <Buscador valor={valor("texto")} pista={vista.buscar} alCambiar={(t) => ponerConsulta({ texto: t }, true)} />
+      <Filtros
+        buscador={<Buscador valor={valor("texto")} pista={vista.buscar} alCambiar={(t) => ponerConsulta({ texto: t }, true)} />} alLimpiar={limpiar}
+        activos={[...vista.filtros.map((f) => f.clave), "desde", "ausentes"].filter(valor).length}
+      >
         {vista.filtros.map((f) => (
           <Filtro
             key={f.clave} titulo={f.titulo} todos={f.todos} valor={valor(f.clave)} alElegir={(v) => ponerConsulta({ [f.clave]: v })}
@@ -180,12 +183,11 @@ function TablaDeDatos({ tabla, consulta }: { tabla: string; consulta: URLSearchP
             </Toggle>
           </>
         )}
-        {conFiltros && <Button variant="ghost" onClick={limpiar}>Quitar filtros</Button>}
-      </div>
+      </Filtros>
       {error && <Aviso tono="error">{error}</Aviso>}
       <Tabla
         nombre={vista.titulo} columnas={vista.columnas} filas={r?.filas} clave={(f) => f.id} abierta={abierto?.id} alAbrir={(f) => (idContacto(f) ? () => setAbierto(f) : undefined)}
-        {...(vista.resumen && { resumen: vista.resumen })} orden={r && { por: r.orden, dir: r.dir }} alOrdenar={(orden, dir) => ponerConsulta({ orden, dir })}
+        {...(vista.resumen && { resumen: vista.resumen })} {...(vista.lado && { lado: vista.lado })} orden={r && { por: r.orden, dir: r.dir }} alOrdenar={(orden, dir) => ponerConsulta({ orden, dir })}
         cargando={cargando} pagina={busqueda}
         vacio={conFiltros
           ? <Vacio icono={<SearchXIcon />} titulo={vista.vacio} accion={<Button variant="outline" onClick={limpiar}>Quitar filtros</Button>} />

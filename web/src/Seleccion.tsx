@@ -6,7 +6,6 @@ import { useEstado } from "./estado";
 import { diaCalendario, sumarDias } from "./formato";
 import { Aviso, Pagina, Vacio } from "./piezas";
 import { Reglas } from "./Reglas";
-import { Resumen } from "./Resumen";
 import { Revision } from "./Revision";
 import { Enlace, useRuta } from "./ruta";
 import { Telefonos, VISTAS } from "./Telefonos";
@@ -15,7 +14,7 @@ export function Seleccion() {
   const { camino } = useRuta();
   const { seleccion, errorSeleccion, calculando } = useEstado();
   const parte = camino.split("/")[2] ?? "";
-  const titulo = parte === "revision" ? "Revisión a mano" : parte === "reglas" ? "Reglas" : Object.hasOwn(VISTAS, parte) ? VISTAS[parte as keyof typeof VISTAS] : "Resumen";
+  const titulo = parte === "revision" ? "Revisión" : parte === "reglas" ? "Reglas" : Object.hasOwn(VISTAS, parte) ? VISTAS[parte as keyof typeof VISTAS] : VISTAS.lista;
 
   if (!seleccion) {
     return (
@@ -34,7 +33,7 @@ export function Seleccion() {
         <Avisos />
         {!calculando && (
           <Vacio
-            className="border border-dashed" icono={<CalendarCheck2Icon />} titulo="Todavía no hay una lista"
+            icono={<CalendarCheck2Icon />} titulo="Todavía no hay una lista"
             accion={<Enlace a="/descargas" className={buttonVariants()}>Ir a Descargas</Enlace>}
           >
             Se calcula sola cuando termina una descarga de Limenka.
@@ -43,8 +42,8 @@ export function Seleccion() {
       </Pagina>
     );
   }
-  if (parte === "lista" || parte === "fila" || parte === "fuera") return <Telefonos key={parte} vista={parte} />;
-  return <Resumen />;
+  if (parte === "fila" || parte === "fuera") return <Telefonos key={parte} vista={parte} />;
+  return <Telefonos key="lista" vista="lista" />;
 }
 
 /** Avance del cálculo vivo y avisos sobre los datos con que se hizo el último. */
@@ -56,7 +55,7 @@ export function Avisos() {
   let avance = null;
   if (i?.estado === "en_curso" || (i?.estado === "pendiente" && !seleccion.descargando)) {
     avance = (
-      <div className="grid gap-2 rounded-lg border p-3 text-sm" role="status">
+      <div className="grid gap-2 rounded-xl border bg-card p-3 text-sm" role="status">
         <div className="flex justify-between gap-2"><span className="font-medium">Aplicando las reglas</span><span className="text-muted-foreground tabular-nums">{i.estado === "pendiente" ? "Empieza en unos segundos" : `${i.avance}%`}</span></div>
         <Progress value={i.avance} aria-label="Avance del cálculo" />
       </div>

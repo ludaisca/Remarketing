@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { api, type Razon, type Registro, type Tipo } from "./api";
 import { mensajeDe, useEstado } from "./estado";
 import { Expediente } from "./Expediente";
-import { diaCalendario, frase, numero, telefono, titulo } from "./formato";
-import { Aviso, Buscador, Cajon, EtiquetaTipo, Filtro, Pagina, Paginas, useUltimo, Vacio } from "./piezas";
+import { diaCalendario, diaLargo, frase, numero, telefono, titulo } from "./formato";
+import { Aviso, Buscador, Cajon, DescargarCsv, EtiquetaTipo, Filtro, Filtros, Pagina, Paginas, useUltimo, Vacio } from "./piezas";
 import { MOTIVOS, TIPOS, TURNOS } from "./reglas-texto";
 import { ir, ponerConsulta, useRuta } from "./ruta";
 import { Avisos } from "./Seleccion";
@@ -81,22 +81,25 @@ export function Telefonos({ vista }: { vista: NombreVista }) {
   };
 
   return (
-    <Pagina titulo={vista === "lista" && estado.lista ? `Lista del ${diaCalendario(estado.lista.dia)}` : VISTAS[vista]} fija>
+    <Pagina titulo={VISTAS[vista]} fija>
       <Avisos />
-      <div role="search" className="flex flex-wrap items-center gap-2">
-        <Buscador valor={valor("texto")} pista="Nombre o teléfono" alCambiar={(t) => ponerConsulta({ texto: t }, true)} />
+      {vista === "lista" && estado.lista && <p className="text-sm text-muted-foreground max-md:hidden">Los que siguen para el {diaLargo(estado.lista.dia)}, en el orden en que recibirían el mensaje.</p>}
+      <Filtros
+        buscador={<Buscador valor={valor("texto")} pista="Nombre o teléfono" alCambiar={(t) => ponerConsulta({ texto: t }, true)} />} activos={["motivo", "turno", "tipo", "familia", "esfera"].filter(valor).length} alLimpiar={limpiar}
+        extra={<DescargarCsv ruta={`/seleccion/telefonos/${vista}?${busqueda ? `${busqueda}&` : ""}formato=csv`} />}
+      >
         {vista === "fuera"
           ? filtro("motivo", "Motivo", "Todos los motivos", Object.entries(MOTIVOS))
           : filtro("turno", "Turno", "Todos los turnos", Object.entries(TURNOS).filter(([t]) => Number(t) < 7 || estado.calculo?.resumen.turnos[t]).map(([t, n]) => [t, `${t}. ${n}`]))}
         {filtro("tipo", "Tipo", "Todos los tipos", Object.entries(TIPOS))}
         {filtro("familia", "Equipo", "Todos los equipos", estado.familias.map((f) => [f, f]))}
         {filtro("esfera", "Esfera", "Todas las esferas", esferas.map((e) => [e, titulo(e)]))}
-        {conFiltros && <Button variant="ghost" onClick={limpiar}>Quitar filtros</Button>}
-      </div>
+      </Filtros>
       {error && <Aviso tono="error">{error}</Aviso>}
       <Tabla
         nombre={VISTAS[vista]} columnas={COLUMNAS[vista]} filas={r?.filas} clave={(f) => f.clave} abierta={abierto?.clave} alAbrir={(f) => () => setAbierto(f)}
         resumen={(f) => (vista === "fuera" ? MOTIVOS[motivoDe(f).motivo] : `${TIPOS[f.tipo]}, ${frase(f.registro.categoria)}`)}
+        lado={(f) => (vista === "lista" ? numero(f.posicion!) : vista === "fila" ? `Turno ${f.turno}` : f.libre ? diaCalendario(f.libre) : null)}
         cargando={cargando} pagina={busqueda}
         vacio={<Vacio icono={<SearchXIcon />} titulo="Ningún teléfono coincide" accion={conFiltros && <Button variant="outline" onClick={limpiar}>Quitar filtros</Button>} />}
       />

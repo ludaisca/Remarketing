@@ -45,77 +45,153 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Neutros de shadcn/ui con el azul petróleo de la app como color principal. */
-:root {
+/*
+ * Estos son los valores de fábrica; "apariencia.ts" los cambia según lo que elija
+ * cada persona. Los neutros llevan un tinte: --fondo-h es el tono y --fondo-c qué tanto.
+ */
+:root,
+.modo-claro {
   color-scheme: light;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.436 0.079 225);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.52 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.55 0.22 27.3);
-  --success: oklch(0.49 0.11 157);
-  --warning: oklch(0.53 0.12 62);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.88 0 0);
-  --ring: oklch(0.6 0.08 225);
+  --acento-claro: oklch(0.497 0.095 225);
+  --acento-oscuro: oklch(0.73 0.111 225);
+  --fondo-h: 225;
+  --fondo-c: 0.012;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.436 0.079 225);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.945 0.008 225);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.6 0.08 225);
+  --background: oklch(0.985 calc(var(--fondo-c) * 0.3) var(--fondo-h));
+  --foreground: oklch(0.2 calc(var(--fondo-c) * 0.8) var(--fondo-h));
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: var(--acento-claro);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 calc(var(--fondo-c) * 0.7) var(--fondo-h));
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.955 calc(var(--fondo-c) * 0.7) var(--fondo-h));
+  --muted-foreground: oklch(0.49 calc(var(--fondo-c) * 1.2) var(--fondo-h));
+  --accent: oklch(0.945 var(--fondo-c) var(--fondo-h));
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.53 0.21 27.3);
+  --success: oklch(0.48 0.11 157);
+  --warning: oklch(0.52 0.12 62);
+  --border: oklch(0.905 calc(var(--fondo-c) * 0.8) var(--fondo-h));
+  --input: oklch(0.86 var(--fondo-c) var(--fondo-h));
+  --ring: color-mix(in oklab, var(--primary) 70%, white);
+  --sidebar: oklch(0.955 var(--fondo-c) var(--fondo-h));
+  --sidebar-foreground: oklch(0.32 var(--fondo-c) var(--fondo-h));
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.915 calc(var(--fondo-c) * 1.3) var(--fondo-h));
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(0.89 var(--fondo-c) var(--fondo-h));
+  --sidebar-ring: var(--ring);
+  --tono-l: 0.53;
+
+  /* Altura de botones y campos, renglones y márgenes. En el teléfono se suma --toque. */
+  --toque: 0rem;
+  --alto-base: 2.25rem;
+  --alto: calc(var(--alto-base) + var(--toque));
+  --alto-sm: calc(var(--alto-base) - 0.25rem + var(--toque));
+  --alto-xs: calc(var(--alto-base) - 0.625rem + var(--toque));
+  --fila: 0.5rem;
+  --aire: 1.25rem;
+  --barra: 0rem;
+}
+:root[data-espacio="compacto"] {
+  --alto-base: 2rem;
+  --fila: 0.25rem;
+  --aire: 1rem;
+}
+:root[data-espacio="amplio"] {
+  --alto-base: 2.5rem;
+  --fila: 0.75rem;
+  --aire: 1.5rem;
+}
+@media (width < 48rem) {
+  :root {
+    --toque: 0.375rem;
+    --aire: 1rem;
+    /* Lo que tapa el menú de abajo. */
+    --barra: calc(3.75rem + env(safe-area-inset-bottom));
+  }
+}
+@media (pointer: coarse) {
+  :root {
+    --toque: 0.375rem;
+  }
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.19 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.765 0.091 221.8);
-  --primary-foreground: oklch(0.2 0.03 225);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.72 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.2);
+  --background: oklch(0.18 calc(var(--fondo-c) * 0.7) var(--fondo-h));
+  --foreground: oklch(0.965 calc(var(--fondo-c) * 0.3) var(--fondo-h));
+  --card: oklch(0.215 calc(var(--fondo-c) * 0.8) var(--fondo-h));
+  --popover: oklch(0.235 calc(var(--fondo-c) * 0.8) var(--fondo-h));
+  --primary: var(--acento-oscuro);
+  --primary-foreground: oklch(0.18 0.01 var(--fondo-h));
+  --secondary: oklch(0.285 var(--fondo-c) var(--fondo-h));
+  --muted: oklch(0.275 var(--fondo-c) var(--fondo-h));
+  --muted-foreground: oklch(0.735 var(--fondo-c) var(--fondo-h));
+  --accent: oklch(0.3 var(--fondo-c) var(--fondo-h));
+  --destructive: oklch(0.72 0.175 22.2);
   --success: oklch(0.785 0.135 159.5);
   --warning: oklch(0.806 0.132 76);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.6 0.08 222);
-  --sidebar: oklch(0.175 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.765 0.091 221.8);
-  --sidebar-primary-foreground: oklch(0.2 0.03 225);
-  --sidebar-accent: oklch(0.27 0.012 225);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 17%);
+  --ring: color-mix(in oklab, var(--primary) 65%, black);
+  --sidebar: oklch(0.145 calc(var(--fondo-c) * 0.7) var(--fondo-h));
+  --sidebar-foreground: oklch(0.86 calc(var(--fondo-c) * 0.6) var(--fondo-h));
+  --sidebar-accent: oklch(0.26 calc(var(--fondo-c) * 1.3) var(--fondo-h));
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.6 0.08 222);
+  --tono-l: 0.78;
 }
 
 /* Antes de que cargue el script, para no dar un destello blanco en modo oscuro. */
 @media (prefers-color-scheme: dark) {
   html:not([data-tema]) body {
-    background: oklch(0.145 0 0);
+    background: oklch(0.18 0 0);
   }
+}
+
+/* Ventanas: al centro en la computadora y desde abajo en el teléfono. */
+@utility hoja {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  @variant max-md {
+    inset: auto 0 0;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+    --tw-enter-translate-y: 3rem;
+    --tw-exit-translate-y: 3rem;
+  }
+  @variant md {
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    border-radius: var(--radius-xl);
+    --tw-enter-scale: 0.96;
+    --tw-exit-scale: 0.96;
+  }
+}
+
+/* Color de una etiqueta. Siempre va con su nombre: el color solo ayuda a encontrarla. */
+@utility tono-* {
+  --tono: oklch(var(--tono-l) 0.14 calc(--value(integer) * 45 + 20));
+}
+
+@utility sin-barra {
+  scrollbar-width: none;
+}
+
+.fondo-chat {
+  background-color: color-mix(in oklab, var(--muted) 60%, var(--background));
+}
+[data-chat="puntos"] .fondo-chat {
+  background-image: radial-gradient(color-mix(in oklab, var(--foreground) 9%, transparent) 1px, transparent 1.5px);
+  background-size: 1.25rem 1.25rem;
+}
+[data-chat="acento"] .fondo-chat {
+  background-color: color-mix(in oklab, var(--primary) 9%, var(--background));
 }
 
 @layer base {
@@ -127,6 +203,29 @@
   }
   body {
     @apply bg-background text-foreground;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Con letra de menos de 16 px el iPhone acerca la pantalla al escribir. */
+  @media (width < 48rem) {
+    input,
+    textarea,
+    select {
+      font-size: max(1rem, 16px) !important;
+    }
+  }
+  .quieto *,
+  .quieto *::before,
+  .quieto *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {

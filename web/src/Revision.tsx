@@ -174,13 +174,12 @@ function Casos({ id }: { id: number }) {
     return () => window.removeEventListener("keydown", f);
   }, []);
 
-  const volver = <Enlace a="/seleccion/revision" className={buttonVariants({ variant: "ghost" })}>Todas las revisiones</Enlace>;
-  if (!d || !caso) return <Pagina titulo={TITULO} acciones={volver}>{error ? <Aviso tono="error">{error}</Aviso> : <Skeleton className="h-64 rounded-xl" />}</Pagina>;
+  if (!d || !caso) return <Pagina titulo={TITULO}>{error ? <Aviso tono="error">{error}</Aviso> : <Skeleton className="h-64 rounded-xl" />}</Pagina>;
   const revisados = d.casos.filter((c) => c.veredicto).length;
   const malos = d.casos.filter((c) => c.veredicto === "mal");
 
   return (
-    <Pagina titulo={TITULO} acciones={volver}>
+    <Pagina titulo={TITULO}>
       <div className="grid gap-2 text-sm">
         <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5"><span className="font-medium">{ORIGEN[d.origen][0]} · {diaCalendario(d.dia)}</span><span className="text-muted-foreground tabular-nums">{revisados} de {d.casos.length} revisados · {malos.length} mal</span></div>
         <Progress value={(revisados / d.casos.length) * 100} aria-label="Casos revisados" />
@@ -218,7 +217,7 @@ function Casos({ id }: { id: number }) {
             </div>
             <Expediente clave={caso.clave} />
           </div>
-          <Card className="sticky bottom-4 z-10 max-lg:shadow-lg lg:top-20 lg:bottom-auto" size="sm">
+          <Card className="sticky bottom-4 z-10 max-lg:shadow-lg lg:top-0 lg:bottom-auto" size="sm">
             <CardHeader>
               <CardTitle className="flex items-center justify-between gap-2">
                 <h2>¿La decisión es correcta?</h2>

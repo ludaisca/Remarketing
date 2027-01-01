@@ -1,7 +1,7 @@
 import { ArchiveIcon, CircleAlertIcon, CircleCheckIcon, CopyPlusIcon, ImageIcon, SendIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -23,19 +23,18 @@ export function Editor({ id }: { id: number | null }) {
   const empresas = useLectura<{ empresas: Empresa[] }>("/empresas");
   const copy = useLectura<{ copy: Copy | null }>(id === null ? "/sesion" : `/copys/${id}`);
   const error = copy.error || equipos.error || empresas.error;
-  const volver = <Enlace a="/copys" className={buttonVariants({ variant: "ghost" })}>Todos los copys</Enlace>;
   const titulo = id === null ? "Escribir un copy" : `Copy #${id}`;
-  if (error) return <Pagina titulo={titulo} acciones={volver}><Aviso tono="error">{error}</Aviso></Pagina>;
-  if (!copy.datos || !equipos.datos || !empresas.datos) return <Pagina titulo={titulo} acciones={volver}><Skeleton className="h-96 rounded-xl" role="status" aria-label="Cargando" /></Pagina>;
-  if (!equipos.datos.equipos.length || !empresas.datos.empresas.length) return <Pagina titulo={titulo} acciones={volver}><Aviso tono="ojo">Primero agrega una empresa y un equipo en Equipos.</Aviso></Pagina>;
-  return <Mesa titulo={titulo} volver={volver} copy={id === null ? null : copy.datos.copy} hoy={equipos.datos.hoy} equipos={equipos.datos.equipos} empresas={empresas.datos.empresas} alGuardar={(c) => copy.poner({ copy: c })} releer={copy.releer} />;
+  if (error) return <Pagina titulo={titulo}><Aviso tono="error">{error}</Aviso></Pagina>;
+  if (!copy.datos || !equipos.datos || !empresas.datos) return <Pagina titulo={titulo}><Skeleton className="h-96 rounded-xl" role="status" aria-label="Cargando" /></Pagina>;
+  if (!equipos.datos.equipos.length || !empresas.datos.empresas.length) return <Pagina titulo={titulo}><Aviso tono="ojo">Primero agrega una empresa y un equipo en Equipos.</Aviso></Pagina>;
+  return <Mesa titulo={titulo} copy={id === null ? null : copy.datos.copy} hoy={equipos.datos.hoy} equipos={equipos.datos.equipos} empresas={empresas.datos.empresas} alGuardar={(c) => copy.poner({ copy: c })} releer={copy.releer} />;
 }
 
 interface Borrador { empresa: number; equipo: number; segmento: Segmento; enfoque: Enfoque; cuerpo: string; botones: string[]; imagen: string | null }
 const borradorDe = (c: Copy): Borrador => ({ empresa: c.empresa, equipo: c.equipo, segmento: c.segmento, enfoque: c.enfoque, cuerpo: c.cuerpo, botones: c.botones, imagen: c.imagen });
 
-function Mesa({ titulo, volver, copy, hoy, equipos, empresas, alGuardar, releer }: {
-  titulo: string; volver: React.ReactNode; copy: Copy | null; hoy: string; equipos: Equipo[]; empresas: Empresa[]; alGuardar: (c: Copy) => void; releer: () => void;
+function Mesa({ titulo, copy, hoy, equipos, empresas, alGuardar, releer }: {
+  titulo: string; copy: Copy | null; hoy: string; equipos: Equipo[]; empresas: Empresa[]; alGuardar: (c: Copy) => void; releer: () => void;
 }) {
   const { admin, edita } = usePermiso();
   const inicial: Borrador = copy ? borradorDe(copy) : { empresa: empresas[0]!.id, equipo: (equipos.find((e) => e.activo) ?? equipos[0]!).id, segmento: "lead", enfoque: "precio", cuerpo: `Hola, ${VARIABLE}:\n\n`, botones: ["Precio del equipo"], imagen: null };
@@ -72,7 +71,7 @@ function Mesa({ titulo, volver, copy, hoy, equipos, empresas, alGuardar, releer 
   };
 
   return (
-    <Pagina titulo={titulo} acciones={volver}>
+    <Pagina titulo={titulo}>
       {copy && !copy.editable && <Aviso tono="ojo">Este mensaje ya está en Meta, así que no se puede cambiar. Para hacer otra versión, duplícalo.</Aviso>}
       {copy?.archivado && <Aviso tono="ojo">Está archivado: no se ofrece para mandar.</Aviso>}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -117,7 +116,7 @@ function Mesa({ titulo, volver, copy, hoy, equipos, empresas, alGuardar, releer 
           {copy && copy.plantillas.length > 0 && <EnMeta plantillas={copy.plantillas} alProbar={setProbando} releer={releer} />}
         </form>
 
-        <aside className="grid gap-4 lg:sticky lg:top-20">
+        <aside className="grid gap-4 lg:sticky lg:top-0">
           <Card className="gap-0 overflow-hidden py-0"><Chat><VistaWhatsApp cuerpo={d.cuerpo.trim()} botones={limpio.botones} imagen={d.imagen} /></Chat></Card>
           <Card size="sm">
             <CardHeader><CardTitle><h2>Revisión</h2></CardTitle></CardHeader>

@@ -47,7 +47,7 @@ function Lista() {
       {error && <Aviso tono="error">{error}</Aviso>}
       {!apps.length && (
         <Vacio
-          className="border border-dashed" icono={<SmartphoneIcon />} titulo="Todavía no hay números conectados"
+          icono={<SmartphoneIcon />} titulo="Todavía no hay números conectados"
           accion={<div className="flex flex-wrap justify-center gap-2">{guia}{admin && <Button onClick={() => setAbierto({ que: "app" })}>Conectar con Meta</Button>}</div>}
         >
           Sirven números nuevos y los que ya usas en WAB. La guía lleva de la mano: se hace una sola vez y después cada número se agrega con un clic.
@@ -59,7 +59,7 @@ function Lista() {
             <h2 className="font-medium">Números conectados</h2>
             {admin && apps.length === 1 && <Button onClick={() => setAbierto({ que: "agregar", app: apps[0]! })}><PlusIcon data-icon="inline-start" />Agregar números</Button>}
           </div>
-          {!numeros.length && <Vacio className="border border-dashed" icono={<SmartphoneIcon />} titulo="Ninguno todavía">Empieza con uno de poco movimiento y pruébalo antes de conectar los demás.</Vacio>}
+          {!numeros.length && <Vacio icono={<SmartphoneIcon />} titulo="Ninguno todavía">Empieza con uno de poco movimiento y pruébalo antes de conectar los demás.</Vacio>}
           <div className="grid gap-4 lg:grid-cols-2">{numeros.map((n) => <Tarjeta key={n.id} n={n} abrir={setAbierto} alCambiar={poner} />)}</div>
           {numeros.length > 0 && <p className="text-sm text-muted-foreground">El límite diario es de todo el portafolio de Meta: lo comparten todos los números, también los que siguen en WAB.</p>}
         </section>

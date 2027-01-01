@@ -10,7 +10,7 @@ import type { Segmento } from "../../../servidor/copys/revisar";
 import { api } from "../api";
 import { useEnvio, useLectura, usePermiso } from "../estado";
 import { cuantos, frase } from "../formato";
-import { Aviso, Buscador, Elegir, Estado, Filtro, Pagina, Vacio, Ventana } from "../piezas";
+import { Aviso, Buscador, Elegir, Estado, Filtro, Filtros, Pagina, Vacio, Ventana } from "../piezas";
 import { Enlace, ir, ponerConsulta, useRuta } from "../ruta";
 import { type Copy, type Empresa, ENFOQUE, type Equipo, ESTADO_META, SEGMENTO } from "./comun";
 import { Editor } from "./Editor";
@@ -39,11 +39,12 @@ export function Situacion({ c }: { c: Copy }) {
 function Galeria() {
   const { consulta } = useRuta();
   const { edita } = usePermiso();
-  const busqueda = consulta.toString();
+  const busqueda = [...consulta].filter(([k]) => k !== "crear").map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   const { datos, error } = useLectura<{ copys: Copy[] }>(`/copys?${busqueda}`);
   const equipos = useLectura<{ equipos: Equipo[] }>("/equipos").datos?.equipos;
   const empresas = useLectura<{ empresas: Empresa[] }>("/empresas").datos?.empresas;
-  const [creando, setCreando] = useState(false);
+  const creando = consulta.get("crear") === "si";
+  const setCreando = (a: boolean) => ponerConsulta({ crear: a ? "si" : null }, true);
   const valor = (k: string) => consulta.get(k) ?? "";
   const listo = equipos?.some((e) => e.activo) && empresas?.length;
   const faltan = equipos && empresas && !listo;
@@ -51,24 +52,22 @@ function Galeria() {
     <Pagina
       titulo="Copys"
       acciones={edita && listo && <>
-        <Button variant="outline" onClick={() => ir("/copys/nuevo")}><MessageSquarePlusIcon data-icon="inline-start" /><span className="max-sm:sr-only">Escribir uno</span></Button>
+        <Button variant="outline" onClick={() => ir("/copys/nuevo")}><MessageSquarePlusIcon data-icon="inline-start" />Escribir uno</Button>
         <Button onClick={() => setCreando(true)}><SparklesIcon data-icon="inline-start" />Crear con IA</Button>
       </>}
     >
-      <div role="search" className="flex flex-wrap items-center gap-2">
-        <Buscador valor={valor("texto")} pista="Palabra del mensaje" alCambiar={(t) => ponerConsulta({ texto: t }, true)} />
+      {(busqueda !== "" || Boolean(datos?.copys.length)) && <Filtros buscador={<Buscador valor={valor("texto")} pista="Palabra del mensaje" alCambiar={(t) => ponerConsulta({ texto: t }, true)} />} activos={["segmento", "equipo", "estado"].filter(valor).length} alLimpiar={() => ir("/copys")}>
         <Filtro titulo="Para" todos="Para todos" valor={valor("segmento")} valores={Object.entries(SEGMENTO)} alElegir={(v) => ponerConsulta({ segmento: v })} />
         <Filtro titulo="Equipo" todos="Todos los equipos" valor={valor("equipo")} valores={(equipos ?? []).map((e) => [String(e.id), frase(e.nombre)])} alElegir={(v) => ponerConsulta({ equipo: v })} />
         <Filtro titulo="Estado" todos="Todos los estados" valor={valor("estado")} valores={ESTADOS} alElegir={(v) => ponerConsulta({ estado: v })} />
-        {busqueda && <Button variant="ghost" onClick={() => ir("/copys")}>Quitar filtros</Button>}
-      </div>
+      </Filtros>}
       {error && <Aviso tono="error">{error}</Aviso>}
       {!datos && !error && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Cargando">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-96 rounded-xl" />)}</div>}
       {datos?.copys.length === 0 && (busqueda
         ? <Vacio icono={<MessageSquarePlusIcon />} titulo="Ningún copy coincide" accion={<Button variant="outline" onClick={() => ir("/copys")}>Quitar filtros</Button>} />
         : (
           <Vacio
-            className="border border-dashed" icono={<MessageSquarePlusIcon />} titulo={faltan ? "Primero agrega una empresa y un equipo" : "Todavía no hay copys"}
+            icono={<MessageSquarePlusIcon />} titulo={faltan ? "Primero agrega una empresa y un equipo" : "Todavía no hay copys"}
             accion={faltan ? <Enlace a="/equipos" className={buttonVariants()}>Ir a Equipos</Enlace> : edita && listo && <Button onClick={() => setCreando(true)}>Crear con IA</Button>}
           >
             {faltan ? "De ahí salen los precios y lo que un mensaje puede decir." : "Elige un equipo y a quién le vas a escribir: salen tres mensajes distintos para comparar."}
@@ -103,7 +102,6 @@ function Crear({ abierta, equipos, empresas, alCerrar }: { abierta: boolean; equ
       toast.success(`${cuantos(r.ids.length, "mensaje listo", "mensajes listos")} para revisar`);
     });
     if (!bien) return;
-    alCerrar();
     // Aparecen primero; la consulta nueva obliga a leer la lista otra vez.
     ir(`/copys?equipo=${equipo}&segmento=${segmento}&t=${Date.now()}`);
   };

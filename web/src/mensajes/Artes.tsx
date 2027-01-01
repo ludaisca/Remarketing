@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../api";
 import { useEnvio, useLectura, usePermiso } from "../estado";
 import { frase } from "../formato";
-import { Aviso, Elegir, Filtro, Pagina, Vacio, Ventana } from "../piezas";
+import { Aviso, Elegir, Filtro, Filtros, Pagina, Vacio, Ventana } from "../piezas";
 import { Enlace, ir, ponerConsulta, useRuta } from "../ruta";
 import { Compositor } from "./Compositor";
 import { type Arte, type Equipo, Foto, SubirImagen, urlImagen } from "./comun";
@@ -33,18 +33,18 @@ function Galeria() {
     <Pagina
       titulo="Artes"
       acciones={edita && <>
-        <Button variant="outline" onClick={() => setSubiendo(true)}><UploadIcon data-icon="inline-start" /><span className="max-sm:sr-only">Subir uno terminado</span></Button>
+        <Button variant="outline" onClick={() => setSubiendo(true)}><UploadIcon data-icon="inline-start" />Subir uno</Button>
         <Button onClick={() => ir("/artes/nuevo")}><ImagePlusIcon data-icon="inline-start" />Crear arte</Button>
       </>}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <Filtros activos={(equipo ? 1 : 0) + (archivados ? 1 : 0)} alLimpiar={() => ir("/artes")}>
         <Filtro titulo="Equipo" todos="Todos los equipos" valor={equipo} valores={equipos.map((e) => [String(e.id), frase(e.nombre)])} alElegir={(v) => ponerConsulta({ equipo: v })} />
         <Filtro titulo="Ver" todos="En uso" valor={archivados ? "archivados" : ""} valores={[["archivados", "Archivados"]]} alElegir={(v) => ponerConsulta({ ver: v })} />
-      </div>
+      </Filtros>
       {error && <Aviso tono="error">{error}</Aviso>}
       {!datos && !error && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Cargando">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-72 rounded-xl" />)}</div>}
       {artes?.length === 0 && (
-        <Vacio className="border border-dashed" icono={<ImagePlusIcon />} titulo={archivados || equipo ? "Ningún arte coincide" : "Todavía no hay artes"} accion={edita && !archivados && <Button onClick={() => ir("/artes/nuevo")}>Crear arte</Button>}>
+        <Vacio icono={<ImagePlusIcon />} titulo={archivados || equipo ? "Ningún arte coincide" : "Todavía no hay artes"} accion={edita && !archivados && <Button onClick={() => ir("/artes/nuevo")}>Crear arte</Button>}>
           {!archivados && !equipo && "La IA hace solo el fondo. El equipo es tu foto real, y el precio sale de Equipos."}
         </Vacio>
       )}
@@ -62,14 +62,13 @@ function Tarjeta({ a, alCambiar }: { a: Arte; alCambiar: () => void }) {
     <Card className="pt-0">
       <Foto id={versiones[0]![1]!} alt={a.nombre} className="aspect-square w-full border-b bg-muted/40" />
       <CardContent className="grid gap-2">
-        <div className="min-w-0"><h2 className="truncate font-medium">{a.nombre}</h2><p className="truncate text-sm text-muted-foreground">{a.equipo_nombre ? frase(a.equipo_nombre) : "Sin equipo"}{a.origen === "subido" && " · Subido terminado"}</p></div>
+        <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><h2 className="truncate font-medium">{a.nombre}</h2><p className="truncate text-sm text-muted-foreground">{a.equipo_nombre ? frase(a.equipo_nombre) : "Sin equipo"}{a.origen === "subido" && " · Subido terminado"}</p></div>{edita && <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1" disabled={ocupado} aria-label={a.archivado ? "Sacar del archivo" : "Archivar"} title={a.archivado ? "Sacar del archivo" : "Archivar"} onClick={() => void hacer(async () => { await api(`/artes/${a.id}/archivado`, { metodo: "PUT", cuerpo: { archivado: !a.archivado } }); toast.success(a.archivado ? "De vuelta con los demás" : "Arte archivado"); alCambiar(); })}><ArchiveIcon /></Button>}</div>
         {a.aviso && <Aviso tono="error">{a.aviso}</Aviso>}
         {error && <Aviso tono="error">{error}</Aviso>}
       </CardContent>
       <CardFooter className="mt-auto flex-wrap gap-2">
         {edita && a.origen === "compuesto" && <Enlace a={`/artes/${a.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}><PencilIcon data-icon="inline-start" />Cambiar</Enlace>}
         {versiones.map(([n, i]) => <a key={n} href={urlImagen(i!)} download={`${a.nombre} ${n.toLowerCase()}.jpg`} aria-label={`Descargar ${n.toLowerCase()}`} className={buttonVariants({ variant: "ghost", size: "sm" })}><DownloadIcon data-icon="inline-start" />{n}</a>)}
-        {edita && <Button variant="ghost" size="icon-sm" className="ml-auto" disabled={ocupado} aria-label={a.archivado ? "Sacar del archivo" : "Archivar"} title={a.archivado ? "Sacar del archivo" : "Archivar"} onClick={() => void hacer(async () => { await api(`/artes/${a.id}/archivado`, { metodo: "PUT", cuerpo: { archivado: !a.archivado } }); toast.success(a.archivado ? "De vuelta con los demás" : "Arte archivado"); alCambiar(); })}><ArchiveIcon /></Button>}
       </CardFooter>
     </Card>
   );

@@ -1,7 +1,7 @@
 import { SparklesIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { api, subir } from "../api";
 import { mensajeDe, useEnvio, useLectura, usePermiso } from "../estado";
 import { diaLargo, frase } from "../formato";
 import { Aviso, Elegir, Pagina } from "../piezas";
-import { Enlace, ir } from "../ruta";
+import { ir } from "../ruta";
 import { aArchivo, type Arte, type Empresa, type Equipo, Foto } from "./comun";
 import { abrirImagen, cargarLetra, dibujar, type Forma, FORMATOS, type Receta, recortarFondo, sinOrilla } from "./componer";
 
@@ -26,16 +26,15 @@ export function Compositor({ id }: { id: number | null }) {
   const equipos = useLectura<{ hoy: string; equipos: Equipo[] }>("/equipos");
   const empresas = useLectura<{ empresas: Empresa[] }>("/empresas");
   const artes = useLectura<{ artes: Arte[] }>("/artes");
-  const volver = <Enlace a="/artes" className={buttonVariants({ variant: "ghost" })}>Todos los artes</Enlace>;
   const titulo = id === null ? "Crear arte" : "Cambiar arte";
   const error = equipos.error || empresas.error || artes.error;
-  if (!edita) return <Pagina titulo={titulo} acciones={volver}><Aviso tono="ojo">Tu usuario es de solo lectura.</Aviso></Pagina>;
-  if (error) return <Pagina titulo={titulo} acciones={volver}><Aviso tono="error">{error}</Aviso></Pagina>;
-  if (!equipos.datos || !empresas.datos || !artes.datos) return <Pagina titulo={titulo} acciones={volver}><Skeleton className="h-96 rounded-xl" role="status" aria-label="Cargando" /></Pagina>;
+  if (!edita) return <Pagina titulo={titulo}><Aviso tono="ojo">Tu usuario es de solo lectura.</Aviso></Pagina>;
+  if (error) return <Pagina titulo={titulo}><Aviso tono="error">{error}</Aviso></Pagina>;
+  if (!equipos.datos || !empresas.datos || !artes.datos) return <Pagina titulo={titulo}><Skeleton className="h-96 rounded-xl" role="status" aria-label="Cargando" /></Pagina>;
   const arte = artes.datos.artes.find((a) => a.id === id);
   const falta = !equipos.datos.equipos.length || !empresas.datos.empresas.length ? "Primero agrega una empresa y un equipo en Equipos." : id !== null && !arte?.receta ? "Este arte no existe, está archivado o se subió terminado." : null;
-  if (falta) return <Pagina titulo={titulo} acciones={volver}><Aviso tono="ojo">{falta}</Aviso></Pagina>;
-  return <Mesa titulo={titulo} volver={volver} arte={arte} hoy={equipos.datos.hoy} equipos={equipos.datos.equipos} empresas={empresas.datos.empresas} />;
+  if (falta) return <Pagina titulo={titulo}><Aviso tono="ojo">{falta}</Aviso></Pagina>;
+  return <Mesa titulo={titulo} arte={arte} hoy={equipos.datos.hoy} equipos={equipos.datos.equipos} empresas={empresas.datos.empresas} />;
 }
 
 const dinero = (n: number) => `$${new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 }).format(n)}`;
@@ -47,7 +46,7 @@ const recetaDe = (e: Equipo, hoy: string): Receta => {
   };
 };
 
-function Mesa({ titulo, volver, arte, hoy, equipos, empresas }: { titulo: string; volver: React.ReactNode; arte: Arte | undefined; hoy: string; equipos: Equipo[]; empresas: Empresa[] }) {
+function Mesa({ titulo, arte, hoy, equipos, empresas }: { titulo: string; arte: Arte | undefined; hoy: string; equipos: Equipo[]; empresas: Empresa[] }) {
   const [equipoId, setEquipoId] = useState(arte?.equipo ?? (equipos.find((e) => e.activo) ?? equipos[0]!).id);
   const [empresaId, setEmpresaId] = useState(arte?.empresa ?? empresas[0]!.id);
   const equipo = equipos.find((e) => e.id === equipoId)!;
@@ -102,7 +101,7 @@ function Mesa({ titulo, volver, arte, hoy, equipos, empresas }: { titulo: string
   });
 
   return (
-    <Pagina titulo={titulo} acciones={<>{volver}<Button disabled={guardando.ocupado || Boolean(problema)} onClick={() => void guardar()}>{guardando.ocupado && <Spinner data-icon="inline-start" />}Guardar</Button></>}>
+    <Pagina titulo={titulo} acciones={<Button disabled={guardando.ocupado || Boolean(problema)} onClick={() => void guardar()}>{guardando.ocupado && <Spinner data-icon="inline-start" />}Guardar</Button>}>
       {(problema || guardando.error) && <Aviso tono="error">{problema || guardando.error}</Aviso>}
       {avisos.length > 0 && <Aviso tono={avisos.some((h) => h.grave) ? "error" : "ojo"}>{avisos.map((h) => h.texto).join(" ")}</Aviso>}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
@@ -143,7 +142,7 @@ function Mesa({ titulo, volver, arte, hoy, equipos, empresas }: { titulo: string
           <Fondos color={empresa.color} r={r} poner={poner} />
         </div>
 
-        <div className="grid min-w-0 gap-4 max-lg:order-1 lg:sticky lg:top-20">
+        <div className="grid min-w-0 gap-4 max-lg:order-1 lg:sticky lg:top-0">
           {(["cuadrado", "horizontal"] as Forma[]).map((f) => (
             <figure key={f} className="grid gap-1.5">
               <canvas ref={lienzos[f]} role="img" aria-label={`Vista ${f === "cuadrado" ? "cuadrada" : "horizontal"}: ${r.titulo}`} className={f === "cuadrado" ? "aspect-square w-full max-w-md rounded-lg border" : "aspect-[1200/628] w-full max-w-xl rounded-lg border"} />

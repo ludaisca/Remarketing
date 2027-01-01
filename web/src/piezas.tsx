@@ -1,12 +1,12 @@
-import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CircleAlertIcon, CirclePlusIcon, CopyIcon, SearchIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, CircleAlertIcon, CirclePlusIcon, CopyIcon, DownloadIcon, ListFilterIcon, SearchIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -17,26 +17,137 @@ import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
+import { useIsMobile } from "@/hooks/use-mobile";
 import type { Tipo } from "./api";
-import { numero } from "./formato";
+import { Campana } from "./Campana";
+import { ContextoBuscar, useEstado, usePermiso } from "./estado";
+import { compacto, numero } from "./formato";
+import { type Lugar, ubicar, visibles } from "./mapa";
 import { TIPOS } from "./reglas-texto";
-import { useTituloDePagina } from "./ruta";
+import { Enlace, useRuta, useTituloDePagina } from "./ruta";
 
-/** `fija` llena la ventana y deja que solo la tabla se desplace (en el teléfono se desplaza la página). */
-export function Pagina({ titulo, acciones, fija, children }: { titulo: string; acciones?: ReactNode; fija?: boolean; children: ReactNode }) {
+/**
+ * `llena` deja todo el espacio al contenido, sin márgenes. `fija` llena la ventana y deja que solo la tabla se desplace (en el teléfono se
+ * desplaza la página). Las pestañas son las páginas hermanas; lo que se abrió
+ * desde una lista lleva en su lugar una flecha para volver.
+ */
+export function Pagina({ titulo, acciones, fija, llena, angosta, children }: { titulo: string; acciones?: ReactNode; fija?: boolean; llena?: boolean; angosta?: boolean; children: ReactNode }) {
   useTituloDePagina(titulo);
+  const { camino } = useRuta();
+  const { admin } = usePermiso();
+  const telefono = useIsMobile();
+  const buscar = useContext(ContextoBuscar);
+  const { area, lugar, ...donde } = ubicar(camino);
+  const exacto = donde.exacto || llena;
+  const hermanas = exacto && area.lugares.length > 1 ? visibles(area, admin) : [];
   return (
-    <div className={cn("flex min-w-0 flex-1 flex-col", fija && "md:h-svh md:flex-none")}>
-      <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
-        <SidebarTrigger className="-ml-1" />
-        <Separator orientation="vertical" className="mr-1 h-4! self-center!" />
-        <h1 className="truncate font-heading font-medium">{titulo}</h1>
-        {acciones && <div className="ml-auto flex items-center gap-2">{acciones}</div>}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className={cn("z-20 shrink-0 bg-background pt-[env(safe-area-inset-top)] max-md:sticky max-md:top-0", !hermanas.length && "border-b")}>
+        <div className="flex h-14 items-center gap-2 px-4 md:px-5">
+          {!telefono && <SidebarTrigger className="-ml-1.5 text-muted-foreground" />}
+          {!exacto && <Enlace a={lugar.a} aria-label={`Volver a ${lugar.nombre}`} title={`Volver a ${lugar.nombre}`} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-ml-1.5")}><ArrowLeftIcon /></Enlace>}
+          <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight">{hermanas.length ? area.nombre : titulo}</h1>
+          <div className="ml-auto flex items-center gap-2">
+            {!telefono && acciones}
+            {telefono && <Button variant="ghost" size="icon" aria-label="Buscar" onClick={buscar}><SearchIcon /></Button>}
+            <Campana className="-mr-1.5 max-md:-ml-2" />
+          </div>
+        </div>
       </header>
-      <div className={cn("flex min-h-0 flex-1 flex-col gap-4 p-4", !fija && "mx-auto w-full max-w-6xl gap-6 md:p-6")}>{children}</div>
+      {hermanas.length > 0 && <Pestanas lugares={hermanas} actual={lugar.a} />}
+      {llena ? children : <div className={cn("flex min-h-0 flex-1 flex-col gap-4 p-4 md:px-5", !fija && "md:overflow-y-auto")}>
+        <div className={cn("flex min-h-0 flex-1 flex-col gap-4", !fija && "mx-auto w-full max-w-6xl flex-none gap-(--aire) md:py-2", angosta && "max-w-3xl")}>
+          {telefono && acciones && <div className="flex gap-2 empty:hidden [&>*]:flex-1">{acciones}</div>}
+          {children}
+        </div>
+      </div>}
     </div>
   );
 }
+
+function Pestanas({ lugares, actual }: { lugares: Lugar[]; actual: string }) {
+  const caja = useRef<HTMLElement>(null);
+  const { seleccion } = useEstado();
+  const r = seleccion?.calculo?.resumen;
+  const cuentas = { lista: seleccion?.lista?.total, fila: r?.enFila, fuera: r && Object.values(r.motivos).reduce((a, n) => a + n, 0) };
+  useEffect(() => {
+    const c = caja.current;
+    const e = c?.querySelector<HTMLElement>("[aria-current]");
+    if (c && e) c.scrollLeft = e.offsetLeft - (c.clientWidth - e.offsetWidth) / 2;
+  }, [actual]);
+  return (
+    <nav ref={caja} aria-label="Páginas de esta sección" className="sin-barra relative flex shrink-0 gap-1 overflow-x-auto border-b bg-background px-2 md:px-3">
+      {lugares.map((l) => {
+        const n = l.cuenta && cuentas[l.cuenta];
+        return (
+          <Enlace
+            key={l.a} a={l.a} aria-current={l.a === actual ? "page" : undefined}
+            className="group/pestana relative flex h-(--alto) shrink-0 items-center rounded-md px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full aria-[current]:after:bg-primary"
+          >
+            {l.nombre}{n !== undefined && <span className="ml-1.5 text-xs font-normal text-muted-foreground tabular-nums">{compacto(n)}</span>}
+          </Enlace>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Búsqueda y filtros de una lista. En el teléfono los filtros se guardan detrás de un botón. */
+export function Filtros({ buscador, activos, alLimpiar, children, extra, siempreJuntos }: { buscador?: ReactNode; activos: number; alLimpiar: () => void; children?: ReactNode; extra?: ReactNode; siempreJuntos?: boolean }) {
+  const telefono = useIsMobile();
+  const [abiertos, setAbiertos] = useState(false);
+  if (!telefono && !siempreJuntos) {
+    return (
+      <div role="search" className="flex flex-wrap items-center gap-2">
+        {buscador}{children}
+        {activos > 0 && <Button variant="ghost" onClick={alLimpiar}>Quitar filtros</Button>}
+        {extra && <div className="ml-auto flex items-center gap-2">{extra}</div>}
+      </div>
+    );
+  }
+  const ver = <Button variant="outline" aria-label={activos ? `Filtros: ${activos}` : "Filtros"} title="Filtros" onClick={telefono ? () => setAbiertos(true) : undefined}><ListFilterIcon />{activos > 0 && <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground tabular-nums">{activos}</span>}</Button>;
+  if (!telefono) {
+    return (
+      <Popover open={abiertos} onOpenChange={setAbiertos}>
+        <PopoverTrigger render={ver} />
+        <PopoverContent align="end" className="w-64 gap-2 [&>button]:w-full [&>button]:justify-start">{children}{activos > 0 && <Button variant="ghost" onClick={alLimpiar}>Quitar filtros</Button>}</PopoverContent>
+      </Popover>
+    );
+  }
+  return (
+    <div role="search" className="flex items-center gap-2">
+      {buscador && <div className="min-w-0 flex-1">{buscador}</div>}
+      {children && (
+        <>
+          {ver}
+          <Sheet open={abiertos} onOpenChange={setAbiertos}>
+            <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]">
+              <SheetHeader><SheetTitle>Filtros</SheetTitle><SheetDescription className="sr-only">Lo que elijas se aplica al momento</SheetDescription></SheetHeader>
+              <div className="grid gap-2 px-4 [&>button]:w-full [&>button]:justify-start">{children}</div>
+              <div className="mt-4 flex gap-2 px-4 [&>*]:flex-1">
+                {activos > 0 && <Button variant="outline" onClick={() => { alLimpiar(); setAbiertos(false); }}>Quitar filtros</Button>}
+                <Button onClick={() => setAbiertos(false)}>Ver resultados</Button>
+              </div>
+            </SheetContent>
+          </Sheet>
+        </>
+      )}
+      {extra}
+    </div>
+  );
+}
+
+/** Baja la lista con los filtros puestos. */
+export function DescargarCsv({ ruta }: { ruta: string }) {
+  const { edita } = usePermiso();
+  if (!edita) return null;
+  return <a href={`/api${ruta}`} download className={buttonVariants({ variant: "outline" })} aria-label="Descargar la lista en CSV" title="Descargar la lista en CSV, para abrirla en Excel"><DownloadIcon data-icon="inline-start" /><span className="max-lg:sr-only">CSV</span></a>;
+}
+
+export const iniciales = (nombre: string | null | undefined): string => {
+  const p = (nombre ?? "").split(/\s+/).filter((x) => /^\p{L}/u.test(x));
+  return ((p[0]?.[0] ?? "") + (p.length > 1 ? p[1]![0]! : "")).toUpperCase() || "?";
+};
 
 export function Aviso({ tono, children, accion }: { tono: "error" | "ojo"; children: ReactNode; accion?: ReactNode }) {
   const Icono = tono === "error" ? CircleAlertIcon : TriangleAlertIcon;
@@ -92,21 +203,21 @@ export function Confirmar({ abierto, titulo, children, accion, peligro, alConfir
 }
 
 /** Panel lateral con el detalle de un renglón. Las flechas pasan al renglón anterior o siguiente. */
-export function Cajon({ abierto, titulo, bajada, alCerrar, anterior, siguiente, children }: {
-  abierto: boolean; titulo: string; bajada: ReactNode; alCerrar: () => void; anterior?: (() => void) | undefined; siguiente?: (() => void) | undefined; children: ReactNode;
+export function Cajon({ abierto, titulo, bajada, alCerrar, anterior, siguiente, sinFlechas, children }: {
+  abierto: boolean; titulo: string; bajada: ReactNode; alCerrar: () => void; sinFlechas?: boolean; anterior?: (() => void) | undefined; siguiente?: (() => void) | undefined; children: ReactNode;
 }) {
   const cuerpo = useRef<HTMLDivElement>(null);
   return (
     <Sheet open={abierto} onOpenChange={(a) => !a && alCerrar()}>
-      <SheetContent showCloseButton={false} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent showCloseButton={false} className="gap-0 data-[side=right]:w-full data-[side=right]:md:max-w-xl">
         <SheetHeader className="flex-row items-start gap-3 border-b">
           <div className="min-w-0 flex-1">
             <SheetTitle className="truncate">{titulo}</SheetTitle>
             <SheetDescription className="tabular-nums" render={<div />}>{bajada}</SheetDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <Button variant="ghost" size="icon-sm" aria-label="Anterior" title="Anterior" disabled={!anterior} onClick={() => { anterior?.(); cuerpo.current?.scrollTo({ top: 0 }); }}><ChevronUpIcon /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label="Siguiente" title="Siguiente" disabled={!siguiente} onClick={() => { siguiente?.(); cuerpo.current?.scrollTo({ top: 0 }); }}><ChevronDownIcon /></Button>
+            {!sinFlechas && <><Button variant="ghost" size="icon-sm" aria-label="Anterior" title="Anterior" disabled={!anterior} onClick={() => { anterior?.(); cuerpo.current?.scrollTo({ top: 0 }); }}><ChevronUpIcon /></Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Siguiente" title="Siguiente" disabled={!siguiente} onClick={() => { siguiente?.(); cuerpo.current?.scrollTo({ top: 0 }); }}><ChevronDownIcon /></Button></>}
             <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Cerrar" title="Cerrar" />}><XIcon /></SheetClose>
           </div>
         </SheetHeader>
@@ -176,7 +287,7 @@ export function Buscador({ valor, pista, alCambiar }: { valor: string; pista: st
   );
 }
 
-const sinAcentos = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export const sinAcentos = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** El botón de un filtro: punteado cuando no hay nada elegido, con el valor cuando sí. */
 export function BotonFiltro({ titulo, elegido }: { titulo: string; elegido: string | undefined }) {
@@ -271,7 +382,7 @@ export function Ventana({ abierta, titulo, bajada, accion, ocupado, error, ancha
 }) {
   return (
     <Dialog open={abierta} onOpenChange={(a) => !a && alCerrar()}>
-      <DialogContent className={cn("max-h-[calc(100svh-2rem)] overflow-y-auto", ancha && "sm:max-w-2xl")}>
+      <DialogContent className={cn(ancha && "md:max-w-2xl")}>
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           {bajada && <DialogDescription>{bajada}</DialogDescription>}

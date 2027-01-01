@@ -15,14 +15,14 @@ interface Usuario { id: number; usuario: string; nombre: string; permiso: Permis
 
 const PERMISOS: Record<Permiso, [nombre: string, puede: string]> = {
   administrador: ["Administrador", "Puede hacer todo: números, usuarios, reglas, llaves y mandar plantillas a Meta."],
-  editor: ["Editor", "Prepara equipos, copys y artes, revisa casos y marca No contactar."],
+  editor: ["Editor", "Contesta chats, prepara equipos, copys y artes, revisa casos y marca No contactar."],
   lectura: ["Solo lectura", "Ve todo lo demás, sin cambiar nada."],
 };
 
 const COLUMNAS: Columna<Usuario>[] = [
   { titulo: "Nombre", ver: (u) => <Doble arriba={<span className="font-medium">{u.nombre}</span>} abajo={u.usuario} /> },
   { titulo: "Permiso", ver: (u) => PERMISOS[u.permiso][0], desde: "sm" },
-  { titulo: "Situación", ver: (u) => <Estado tono={u.activo ? "bien" : "nada"}>{u.activo ? "Activo" : "Desactivado"}</Estado> },
+  { titulo: "Situación", ver: (u) => <Estado tono={u.activo ? "bien" : "nada"}>{u.activo ? "Activo" : "Desactivado"}</Estado>, desde: "sm" },
   { titulo: "Última entrada", ver: (u) => (u.ultima_entrada ? fechaHora(u.ultima_entrada) : "—"), desde: "md", numero: true },
   { titulo: "Alta", ver: (u) => fecha(u.creado_en), desde: "lg", numero: true },
 ];
@@ -37,7 +37,7 @@ export function Usuarios() {
       <p className="text-sm text-muted-foreground">La cuenta principal se define en el servidor y no aparece aquí: siempre puede entrar.</p>
       {error && <Aviso tono="error">{error}</Aviso>}
       <Tabla
-        nombre="Usuarios" columnas={COLUMNAS} filas={datos?.usuarios} clave={(u) => String(u.id)} alAbrir={(u) => () => setElegido(u)} resumen={(u) => PERMISOS[u.permiso][0]}
+        nombre="Usuarios" columnas={COLUMNAS} filas={datos?.usuarios} clave={(u) => String(u.id)} alAbrir={(u) => () => setElegido(u)} resumen={(u) => PERMISOS[u.permiso][0]} lado={(u) => (u.activo ? "Activo" : "Desactivado")}
         cargando={cargando} pagina="" vacio={<Vacio icono={<UserPlusIcon />} titulo="Todavía no hay usuarios">Crea uno para cada persona, así nadie comparte contraseña.</Vacio>}
       />
       {visto && <Forma key={visto === "nuevo" ? "nuevo" : visto.id} abierta={elegido !== undefined} u={visto === "nuevo" ? undefined : visto} alGuardar={poner} alCerrar={() => setElegido(undefined)} />}

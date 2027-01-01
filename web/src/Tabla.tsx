@@ -27,12 +27,12 @@ export const Doble = ({ arriba, abajo }: { arriba: ReactNode; abajo: ReactNode }
 );
 
 /**
- * La primera columna abre el detalle. `resumen` es el renglón que lleva
- * debajo cuando la tabla es angosta y sus otras columnas no se ven.
+ * La primera columna abre el detalle. En el teléfono la tabla es una lista:
+ * `resumen` es el renglón de abajo y `lado`, lo que va a la derecha.
  */
-export function Tabla<F>({ nombre, columnas, filas, clave, abierta, alAbrir, resumen, orden, alOrdenar, cargando, vacio, pagina }: {
+export function Tabla<F>({ nombre, columnas, filas, clave, abierta, alAbrir, resumen, lado, orden, alOrdenar, cargando, vacio, pagina }: {
   nombre: string; columnas: Columna<F>[]; filas: F[] | undefined; clave: (f: F) => string; abierta?: string | undefined; alAbrir?: (f: F) => (() => void) | undefined;
-  resumen?: (f: F) => ReactNode; orden?: { por: string; dir: "asc" | "desc" } | undefined; alOrdenar?: (por: string, dir: "asc" | "desc") => void;
+  resumen?: (f: F) => ReactNode; lado?: (f: F) => ReactNode; orden?: { por: string; dir: "asc" | "desc" } | undefined; alOrdenar?: (por: string, dir: "asc" | "desc") => void;
   cargando: boolean; vacio: ReactNode; pagina: string;
 }) {
   const caja = useRef<HTMLDivElement>(null);
@@ -49,10 +49,10 @@ export function Tabla<F>({ nombre, columnas, filas, clave, abierta, alAbrir, res
   return (
     <div
       ref={caja} tabIndex={0} role="region" aria-label={nombre} aria-busy={cargando}
-      className="@container/tabla relative min-h-64 overflow-x-auto rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:flex-1 md:overflow-auto"
+      className="@container/tabla relative min-h-64 overflow-x-auto rounded-xl border bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:flex-1 md:overflow-auto"
     >
       <table data-slot="table" className="w-full text-sm">
-        <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-0">
+        <TableHeader className="sticky top-0 z-10 bg-card max-md:hidden shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-0">
           <TableRow className="hover:bg-transparent">
             {columnas.map((c) => {
               const activa = c.orden !== undefined && orden?.por === c.orden;
@@ -88,12 +88,15 @@ export function Tabla<F>({ nombre, columnas, filas, clave, abierta, alAbrir, res
                 onClick={abrir ? () => { if (!getSelection()?.toString()) abrir(); } : undefined}
               >
                 {columnas.map((c, i) => (
-                  <TableCell key={c.titulo} className={cn("first:pl-3 last:pr-3", c.numero && "text-right tabular-nums", c.desde && DESDE[c.desde])}>
-                    <div className={cn("truncate", i === 0 && "max-w-[calc(100cqw-2rem)] @lg/tabla:max-w-64", c.clase)}>
+                  <TableCell key={c.titulo} className={cn("py-(--fila) first:pl-3 last:pr-3 max-md:py-2.5", c.numero && "text-right tabular-nums", c.desde && DESDE[c.desde])}>
+                    <div className={cn("truncate", i === 0 && "max-w-[calc(100cqw-1.5rem)] @lg/tabla:max-w-64", i === 0 && lado && "flex items-start gap-3 @lg/tabla:block", c.clase)}>
+                      <div className={cn(i === 0 && lado ? "min-w-0 flex-1" : "contents")}>
                       {i === 0 && abrir
                         ? <button className="block w-full truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={(e) => { e.stopPropagation(); abrir(); }}>{c.ver(f)}</button>
                         : c.ver(f)}
                       {i === 0 && resumen && <div className="mt-1 truncate text-xs text-muted-foreground @lg/tabla:hidden">{resumen(f)}</div>}
+                      </div>
+                      {i === 0 && lado && <div className="shrink-0 pt-0.5 text-right text-xs text-muted-foreground tabular-nums @lg/tabla:hidden">{lado(f)}</div>}
                     </div>
                   </TableCell>
                 ))}

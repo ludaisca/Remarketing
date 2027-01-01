@@ -6,28 +6,42 @@ import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Armazon, Marca } from "./Armazon";
 import { api, SESION_TERMINADA } from "./api";
+import { type Apariencia, apariencia, usarGuardada } from "./apariencia";
+import { Chats } from "./chats/Chats";
 import { Datos } from "./Datos";
 import { Descargas } from "./Descargas";
 import { ContextoYo, mensajeDe, ProveedorDeEstado, type Yo } from "./estado";
 import { Aviso } from "./piezas";
-import { useRuta, useTituloDePagina } from "./ruta";
+import { ir, useRuta, useTituloDePagina } from "./ruta";
 import { InteligenciaArtificial } from "./IA";
 import { Artes } from "./mensajes/Artes";
 import { Copys } from "./mensajes/Copys";
 import { Equipos } from "./mensajes/Equipos";
+import { Etiquetas } from "./Etiquetas";
+import { Inicio } from "./Inicio";
+import { Personalizacion } from "./Personalizacion";
 import { Seleccion } from "./Seleccion";
 import { Usuarios } from "./Usuarios";
 import { Bajas } from "./whatsapp/Bajas";
 import { Numeros } from "./whatsapp/Numeros";
-import { Respuestas } from "./whatsapp/Respuestas";
 
-const quienSoy = () => api<{ activa: boolean } & Yo>("/sesion").then((s) => (s.activa ? { nombre: s.nombre, permiso: s.permiso } : null), () => null);
+async function quienSoy(): Promise<Yo | null> {
+  const s = await api<{ activa: boolean; apariencia: Partial<Apariencia> | null } & Yo>("/sesion").catch(() => null);
+  if (!s?.activa) return null;
+  usarGuardada(s.apariencia);
+  // La página con la que cada quien quiere empezar; solo al abrir la app.
+  if (!sessionStorage.getItem("abierta") && location.pathname === "/") ir(apariencia().inicio, true);
+  sessionStorage.setItem("abierta", "si");
+  return { nombre: s.nombre, permiso: s.permiso };
+}
 
 export function App() {
   // undefined: todavía no se sabe; null: nadie ha entrado.
   const [yo, setYo] = useState<Yo | null>();
+  const telefono = useIsMobile();
 
   useEffect(() => {
     void quienSoy().then(setYo);
@@ -42,22 +56,28 @@ export function App() {
       {yo === null ? <Entrar alEntrar={() => void quienSoy().then(setYo)} /> : (
         <ContextoYo value={yo}>
           <ProveedorDeEstado>
-            <Armazon alSalir={() => void api("/sesion", { metodo: "DELETE" }).then(() => setYo(null), () => {})}><Pantalla /></Armazon>
+            <Armazon alSalir={() => void api("/sesion", { metodo: "DELETE" }).then(() => { sessionStorage.clear(); setYo(null); }, () => {})}><Pantalla /></Armazon>
           </ProveedorDeEstado>
         </ContextoYo>
       )}
-      <Toaster position="bottom-center" />
+      <Toaster position={telefono ? "top-center" : "bottom-center"} />
     </TooltipProvider>
   );
 }
 
+const Mudada = ({ a }: { a: string }) => {
+  useEffect(() => ir(a, true), [a]);
+  return null;
+};
 const PANTALLAS: Record<string, () => ReactNode> = {
-  datos: Datos, descargas: Descargas, numeros: Numeros, respuestas: Respuestas, bajas: Bajas, usuarios: Usuarios, equipos: Equipos, copys: Copys, artes: Artes, ia: InteligenciaArtificial,
+  "": Inicio, chats: Chats, respuestas: () => <Mudada a="/chats" />, seleccion: Seleccion, etiquetas: Etiquetas, personalizacion: Personalizacion,
+  datos: Datos, descargas: Descargas, numeros: Numeros, bajas: Bajas, usuarios: Usuarios, equipos: Equipos, copys: Copys, artes: Artes, ia: InteligenciaArtificial,
 };
 
 function Pantalla() {
   const { camino } = useRuta();
-  const Cual = PANTALLAS[camino.split("/")[1] ?? ""] ?? Seleccion;
+  const Cual = PANTALLAS[camino.split("/")[1] ?? ""] ?? Inicio;
+  useEffect(() => scrollTo({ top: 0 }), [camino]);
   return <Cual />;
 }
 
@@ -81,12 +101,12 @@ function Entrar({ alEntrar }: { alEntrar: () => void }) {
   }
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar p-6">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar p-4">
       <Marca />
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <CardTitle className="text-lg"><h1>Entra a Remarketing</h1></CardTitle>
-          <CardDescription>Campañas de WhatsApp con los datos de Limenka.</CardDescription>
+          <CardDescription>WhatsApp y los datos de Limenka en un solo lugar.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={(e) => void enviar(e)}>
