@@ -4,7 +4,8 @@ import postgres from "postgres";
 export type Bd = postgres.Sql<{}>;
 
 export function conectar(url: string): Bd {
-  return postgres(url, { max: 10, onnotice: () => {} });
+  // Compilar cada consulta (JIT) tarda varias veces más que hacerla: aquí todas son cortas.
+  return postgres(url, { max: 10, onnotice: () => {}, connection: { jit: "off" as never } });
 }
 
 const CANDADO_MIGRACIONES = 72_001;

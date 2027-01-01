@@ -10,7 +10,7 @@ type De<T> = T & { clave: string };
 /** Junta todo lo que se sabe de cada clave, de todas sus esferas y fases. */
 export async function leerExpedientes(bd: Sql, claves: string[]): Promise<Map<string, Expediente & { alterno: boolean }>> {
   const dia = (columna: string) => bd`(${bd(columna)} at time zone ${ZONA}::text)::date::text`;
-  const [contactos, cotizaciones, pedidos, seguimientos, bloqueos, campanas, envios, chats] = await Promise.all([
+  const [contactos, cotizaciones, pedidos, seguimientos, bloqueos, campanas, envios, comparacion, chats] = await Promise.all([
     bd<De<Contacto & { problema: ProblemaTelefono | null; alterno: boolean }>[]>`
       select k.clave, k.problema, k.alterno, c.id, c.nombre, c.es_cliente, c.fase, c.categoria, c.perfil, ${dia("c.creado_en")} as dia, c.esfera, c.ejecutivo
       from claves k join contactos c on c.id = k.contacto_id where k.clave = any(${claves}::text[]) and not c.ausente`,
@@ -35,6 +35,7 @@ export async function leerExpedientes(bd: Sql, claves: string[]): Promise<Map<st
         select e.telefono as clave, e.dia, e.estado = 'rechazado' or m.estado is not distinct from 'fallido' as fallido, coalesce(m.codigo, e.codigo) as codigo
         from envios e left join mensajes m on m.id = e.mensaje where e.telefono = any(${claves}::text[])
       ) x group by clave`,
+    bd<{ clave: string; dia: string }[]>`select telefono as clave, max(dia)::text as dia from comparacion where telefono = any(${claves}::text[]) group by telefono`,
     bd<{ clave: string; dia: string; entra: boolean }[]>`
       select distinct on (telefono) telefono as clave, ${dia("fecha")} as dia, entra from mensajes
       where telefono = any(${claves}::text[]) and (entra or (tipo <> 'template' and not prueba)) order by telefono, fecha desc`,
@@ -63,6 +64,10 @@ export async function leerExpedientes(bd: Sql, claves: string[]): Promise<Map<st
     if (e.llego && (!x.campana || e.llego > x.campana)) x.campana = e.llego;
     // Si falló por el número o la plantilla y no por la persona, puede volver a intentarse.
     if (e.fallo && (!e.llego || e.fallo > e.llego) && (e.codigo === null || culpaDe(e.codigo) === "persona")) x.fallo = { dia: e.fallo, codigo: e.codigo };
+  }
+  for (const { clave, dia: d } of comparacion) {
+    const x = todos.get(clave);
+    if (x) x.comparacion = d;
   }
   for (const { clave, ...c } of chats) {
     const x = todos.get(clave);

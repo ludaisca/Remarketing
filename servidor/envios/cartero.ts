@@ -109,7 +109,10 @@ export class Cartero {
       const suyos = s.asignados.filter((a) => a.numero === n.id);
       if (!suyos.length) continue;
       const falta = this.#cuandoToca(n, suyos.length, s, ahora) - ahora.getTime();
-      if (falta <= 0) return this.#mandar(suyos[0]!, n, s, ahora);
+      if (falta <= 0) {
+        await this.#dejarSinMensaje(s.comparacion.filter((c) => c.lugar < suyos[0]!.lugar), s.hoy, ahora);
+        return this.#mandar(suyos[0]!, n, s, ahora);
+      }
       pronto = Math.min(pronto, falta);
     }
     return pronto === Infinity ? null : Math.ceil(pronto);
@@ -164,6 +167,18 @@ export class Cartero {
       where (select encendido from ajustes_envios) and exists (select 1 from numeros where id = ${a.numero} and activo and detenido is null) and ${sigueLibre(bd, bd`${p.telefono}::text`, hoy)}
       on conflict do nothing returning id`;
     return f?.id ?? null;
+  }
+
+  /** Los del grupo de comparación entran cuando les habría tocado: su plazo corre igual que el de quien sí lo recibe. */
+  async #dejarSinMensaje(grupo: Asignacion[], hoy: string, ahora: Date): Promise<void> {
+    if (!grupo.length) return;
+    const { bd } = this.#o;
+    const filas = grupo.map(({ persona: p, numero }) => ({ telefono: p.telefono, numero, contacto_id: p.contacto_id, nombre: p.nombre, tipo: p.tipo, registro: p.registro }));
+    await bd`
+      insert into comparacion (dia, telefono, numero_id, contacto_id, nombre, tipo, registro, creado_en)
+      select ${hoy}::date, x.telefono, x.numero, x.contacto_id, x.nombre, x.tipo, x.registro, ${ahora}::timestamptz
+      from jsonb_to_recordset(${bd.json(filas as unknown as postgres.JSONValue)}::jsonb) as x(telefono text, numero text, contacto_id text, nombre text, tipo text, registro jsonb)
+      where (select encendido from ajustes_envios) and ${sigueLibre(bd, bd`x.telefono`, hoy)} on conflict do nothing`;
   }
 
   /** La imagen se sube una vez por número y se usa para todos. */

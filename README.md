@@ -11,7 +11,7 @@ App independiente para el remarketing por WhatsApp con los datos comerciales de 
 - Etapa 3 (hecha): creador de artes.
 - Chats y personalización (hecho): conversaciones completas, etiquetas, lectura del interés con IA, avisos y apariencia por usuario.
 - Etapa 4 (hecha): envíos de la lista del día, apagados hasta que alguien los encienda, y Colibly como otro camino para conectar números.
-- Etapa 5 (pendiente): resultados.
+- Etapa 5 (hecha): resultados, del mensaje a la venta, con un grupo sin mensaje para comparar.
 
 ## Cómo funciona la descarga
 
@@ -66,6 +66,17 @@ Otro camino para los números que ya están en [Colibly](https://crm.colibly.com
 - **Topes:** los de cada número, el total de *Reglas* y el límite de Meta. Con calidad media, la mitad.
 - **Un número se detiene solo** con calidad roja, con una restricción de Meta, si fallan demasiados mensajes o con un error que no se conoce (`codigos.ts`). Solo una persona lo reanuda. Una plantilla que Meta deja de aceptar sale de los envíos.
 - No manda con datos de Limenka de más de 3 días: sin ellos no se sabe a quién atiende ya un ejecutivo.
+
+## Resultados
+
+Qué pasó después de cada mensaje. Se une con Limenka por teléfono.
+
+- **Qué cuenta como qué** está en un solo lugar (`servidor/resultados/senales.ts`), para que todas las pantallas digan lo mismo: respuesta en 30 días, cotización nueva en 30 y pedido aprobado en 60 (sin demos, cancelados ni devueltos completos). Si hubo dos mensajes, cuenta para el último; si el mensaje no llegó, no cuenta.
+- **Los porcentajes de cotización y venta** solo usan mensajes que ya cumplieron su plazo, según el último día descargado de Limenka.
+- **«Mejor» o «peor» solo si la diferencia es clara** (`estadistica.ts`). Con pocos envíos dice que aún son pocos.
+- **Grupo de comparación:** a 10 de cada 100 personas, elegidas al azar, no se les escribe durante 60 días. Sin él no se sabría cuántas habrían comprado de todos modos. Se cambia en *Envíos → Hoy → Ajustes*; entran cuando les habría tocado su mensaje y no gastan cupo. El sorteo depende del teléfono y de una clave propia de cada base, así que siempre da lo mismo.
+- Limenka no manda importes: se cuentan ventas, no pesos. WhatsApp no avisa quién bloquea un número.
+- Las consultas van de lo que pasó hacia su envío, y la conexión apaga el JIT de Postgres: con 65,000 envíos tardan cerca de un segundo.
 
 ## Chats
 
@@ -143,10 +154,11 @@ Las pruebas usan un Limenka, un Meta, un Google y un Colibly simulados, con dato
 | `servidor/meta` | Cliente de Meta, avisos firmados, plantillas y vigilante |
 | `servidor/colibly` | Cliente de Colibly, su cuenta y sus avisos |
 | `servidor/envios` | Reparto de la lista, cartero, frenos y nombres |
+| `servidor/resultados` | Qué cuenta como respuesta, cotización o venta, y cuándo una diferencia es real |
 | `servidor/chats` | Conversaciones, archivos, lectura del interés y respuesta propuesta |
 | `servidor/copys` | Comprobaciones de un mensaje y redactor con IA |
 | `servidor/ia` | Cliente de Google, llave, costos y tope |
 | `servidor/rutas` | API de la pantalla |
 | `servidor/migraciones` | SQL en orden; se aplica solo al arrancar |
-| `web/src` | Interfaz (`chats`: conversaciones; `envios`: envíos; `whatsapp`: números y bajas; `mensajes`: equipos, copys y artes) |
+| `web/src` | Interfaz (`chats`: conversaciones; `envios`: envíos; `resultados`: resultados; `whatsapp`: números y bajas; `mensajes`: equipos, copys y artes) |
 | `pruebas` | Un archivo por tema, cada uno con su propia base |

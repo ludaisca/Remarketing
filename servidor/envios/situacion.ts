@@ -4,6 +4,7 @@ import { DIAS_CAMPANA } from "../seleccion/reglas.js";
 import type { Via } from "../salida.js";
 import { ahoraEnMexico, diaHabil, sumarDias } from "../tiempo.js";
 import { type AjustesDeEnvios, leerAjustesDeEnvios } from "./ajustes.js";
+import { DIAS_COMPARACION, sorteo } from "./comparacion.js";
 import { type Disponible, leerMensajes } from "./mensajes.js";
 import { type Asignacion, type Falta, limiteDeMeta, type Numero, type Persona, repartir, topeDe } from "./reparto.js";
 
@@ -23,7 +24,7 @@ export interface NumeroDeEnvios extends Numero {
 export interface Situacion {
   clave: Clave; traba: Clave | null; hoy: string; hora: number; ajustes: AjustesDeEnvios;
   lista: { dia: string; datos_hasta: string | null; total: number } | null;
-  numeros: NumeroDeEnvios[]; mensajes: Disponible[]; pendientes: number; asignados: Asignacion[]; faltas: { persona: Persona; falta: Falta }[];
+  numeros: NumeroDeEnvios[]; mensajes: Disponible[]; pendientes: number; asignados: Asignacion[]; comparacion: Asignacion[]; faltas: { persona: Persona; falta: Falta }[];
 }
 
 /**
@@ -34,6 +35,7 @@ export const sigueLibre = (bd: Bd, telefono: Fragment, hoy: string): Fragment =>
   const desde = sumarDias(hoy, -DIAS_CAMPANA);
   return bd`
     not exists (select 1 from bloqueos b where b.telefono = ${telefono} and b.activo)
+    and not exists (select 1 from comparacion k where k.telefono = ${telefono} and k.dia > ${sumarDias(hoy, -DIAS_COMPARACION)})
     and not exists (select 1 from envios_previos v where v.telefono = ${telefono} and v.dia > ${desde})
     and not exists (
       select 1 from envios e left join mensajes m on m.id = e.mensaje
@@ -78,12 +80,12 @@ async function leerNumeros(bd: Bd, dia: string): Promise<NumeroDeEnvios[]> {
 /** Todo lo que hace falta para decidir qué sigue, leído de una vez. */
 export async function leerSituacion(bd: Bd, ahora: Date): Promise<Situacion> {
   const { dia: hoy, hora } = ahoraEnMexico(ahora);
-  const [ajustes, [lista], [{ por_dia: porDia }]] = await Promise.all([
+  const [ajustes, [lista], [{ por_dia: porDia }], [{ sal }]] = await Promise.all([
     leerAjustesDeEnvios(bd),
     bd<{ dia: string; datos_hasta: string | null; total: number }[]>`
       select l.dia::text, c.datos_hasta::text, (select count(*)::int from lista_telefonos t where t.dia = l.dia) as total
       from listas l join calculos c on c.id = l.calculo_id where l.dia >= ${hoy} order by l.dia limit 1`,
-    bd<[{ por_dia: number }]>`select por_dia from ajustes`,
+    bd<[{ por_dia: number }]>`select por_dia from ajustes`, bd<[{ sal: string }]>`select sal from ajustes_envios`,
   ]);
   const dia = lista?.dia ?? hoy;
   const [numeros, mensajes, pendientes] = await Promise.all([
@@ -92,7 +94,7 @@ export async function leerSituacion(bd: Bd, ahora: Date): Promise<Situacion> {
   ]);
   const listos = numeros.filter((n) => !n.impide);
   const gastados = numeros.reduce((a, n) => a + n.mandados, 0);
-  const { asignados, faltas } = repartir(pendientes, listos, mensajes.filter((m) => m.usar && !m.estorba), new Map(listos.map((n) => [n.id, n.quedan])), Math.max(0, porDia - gastados));
+  const { asignados, comparacion, faltas } = repartir(pendientes, listos, mensajes.filter((m) => m.usar && !m.estorba), new Map(listos.map((n) => [n.id, n.quedan])), Math.max(0, porDia - gastados), sorteo(sal, ajustes.comparacion));
   // Lo que falta de Limenka. Se avisa también con los envíos apagados, para arreglarlo antes de encenderlos.
   const traba: Clave | null = !lista ? "sin_lista" : !lista.datos_hasta || lista.datos_hasta < sumarDias(hoy, -DIAS_DE_DATOS) ? "datos_viejos" : null;
   const clave = ((): Clave => {
@@ -105,5 +107,5 @@ export async function leerSituacion(bd: Bd, ahora: Date): Promise<Situacion> {
     if (asignados.length) return "enviando";
     return faltas.some((f) => f.falta === "sin_mensaje") && !faltas.some((f) => f.falta === "sin_cupo") ? "sin_mensajes" : "terminada";
   })();
-  return { clave, traba, hoy, hora, ajustes, lista: lista ?? null, numeros, mensajes, pendientes: pendientes.length, asignados, faltas };
+  return { clave, traba, hoy, hora, ajustes, lista: lista ?? null, numeros, mensajes, pendientes: pendientes.length, asignados, comparacion, faltas };
 }

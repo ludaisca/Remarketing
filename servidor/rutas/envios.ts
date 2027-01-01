@@ -9,6 +9,7 @@ import { armar, type Disponible, faltaLlenar, leerMensajes } from "../envios/men
 import { nombreCorto } from "../envios/nombre.js";
 import { type Falta, segmentoDe } from "../envios/reparto.js";
 import { leerSituacion } from "../envios/situacion.js";
+import { senales } from "../resultados/senales.js";
 import { abrirSalida, type Conexiones } from "../salida.js";
 import { FAMILIAS } from "../seleccion/categorias.js";
 import { sinLada } from "../seleccion/telefono.js";
@@ -22,7 +23,7 @@ const MUESTRA = 12;
 const DIAS = 14;
 /** Los espacios que nadie ha llenado se ven tal cual. */
 const conHuecos = (m: Disponible): Disponible["valores"] => Object.fromEntries(m.campos.map((c) => [c.key, m.valores[c.key] ?? { de: "texto", texto: c.label }]));
-const RESULTADOS = ["entregado", "leido", "respondio", "baja", "fallido", "incierto"] as const;
+const RESULTADOS = ["entregado", "leido", "respondio", "interesado", "cotizo", "compro", "baja", "fallido", "incierto"] as const;
 const dia = z.string().refine((d) => !d || esDia(d), "Esa fecha no es válida.").optional();
 const consulta = z.object({
   pagina: z.coerce.number().int().min(1).max(100_000).default(1), porPagina: z.coerce.number().int().min(10).max(200).default(50),
@@ -36,6 +37,7 @@ export function rutasEnvios({ cartero, ahora, ...conexiones }: Conexiones & { ca
   const app = new Hono<Entorno>();
   app.onError((error, c) => fallaDeMeta(c, error));
 
+  const { entregado, leido, respondio, baja: pidioBaja, fallo, interesado, cotizo, compro } = senales(bd);
   const hoy = () => ahoraEnMexico(ahora()).dia;
   const ver = async () => {
     const x = await leerSituacion(bd, ahora());
@@ -49,15 +51,16 @@ export function rutasEnvios({ cartero, ahora, ...conexiones }: Conexiones & { ca
       f.personas++;
       faltas.set(clave, f);
     }
-    const [dias, revisados] = await Promise.all([
+    const [dias, revisados, sinMensaje] = await Promise.all([
       bd`
-        select e.dia::text, count(*) filter (where e.estado <> 'rechazado')::int as mandados, count(*) filter (where m.estado in ('entregado', 'leido'))::int as entregados, count(*) filter (where m.estado = 'leido')::int as leidos,
-          count(*) filter (where ${respondio()})::int as respondieron, count(*) filter (where ${fallo})::int as fallidos, count(*) filter (where ${pidioBaja()})::int as bajas
+        select e.dia::text, count(*) filter (where e.estado <> 'rechazado')::int as mandados, count(*) filter (where ${entregado()})::int as entregados, count(*) filter (where ${leido()})::int as leidos,
+          count(*) filter (where ${respondio()})::int as respondieron, count(*) filter (where ${fallo()})::int as fallidos, count(*) filter (where ${pidioBaja()})::int as bajas
         from envios e left join mensajes m on m.id = e.mensaje where e.dia > ${sumarDias(x.hoy, -DIAS)} group by e.dia order by e.dia desc`,
       bd<{ n: number }[]>`select coalesce(max(n), 0)::int as n from (select count(veredicto) as n from revision_casos group by revision_id) r`,
+      bd<{ n: number }[]>`select count(*)::int as n from comparacion where dia = ${x.hoy}`,
     ]);
     return {
-      clave: x.clave, traba: x.traba, hoy: x.hoy, hora: x.hora, ajustes: x.ajustes, lista: x.lista, pendientes: x.pendientes, asignados: x.asignados.length, sin_cupo: x.faltas.filter((f) => f.falta === "sin_cupo").length,
+      clave: x.clave, traba: x.traba, hoy: x.hoy, hora: x.hora, ajustes: x.ajustes, lista: x.lista, pendientes: x.pendientes, asignados: x.asignados.length, comparacion: { van: sinMensaje[0]!.n, faltan: x.comparacion.length }, sin_cupo: x.faltas.filter((f) => f.falta === "sin_cupo").length,
       faltas: [...faltas.values()].sort((a, b) => b.personas - a.personas).slice(0, 30), elegidos: x.mensajes.filter((m) => m.usar).length, revisados: revisados[0]!.n, dias,
       numeros: x.numeros.map((n) => ({ ...n, le_tocan: x.asignados.filter((a) => a.numero === n.id).length })),
       siguientes: x.asignados.slice(0, MUESTRA).map(({ persona: p, numero, mensaje }) => {
@@ -70,9 +73,6 @@ export function rutasEnvios({ cartero, ahora, ...conexiones }: Conexiones & { ca
       }),
     };
   };
-  const respondio = () => bd`exists (select 1 from mensajes r where r.numero_id = e.numero_id and r.telefono = e.telefono and r.entra and r.fecha >= e.creado_en and r.fecha < e.creado_en + interval '30 days')`;
-  const pidioBaja = () => bd`exists (select 1 from bloqueos b where b.telefono = e.telefono and b.activo and b.origen = 'respuesta' and b.cambiado_en >= e.creado_en)`;
-  const fallo = bd`(e.estado = 'rechazado' or m.estado is not distinct from 'fallido')`;
 
   app.get("/", async (c) => c.json(await ver()));
 
@@ -94,6 +94,7 @@ export function rutasEnvios({ cartero, ahora, ...conexiones }: Conexiones & { ca
   app.put("/ajustes", async (c) => {
     const d = await leerCuerpo(c, z.object({
       hora_desde: z.number().int().min(7, "No se manda antes de las 7 de la mañana.").max(20), hora_hasta: z.number().int().min(8).max(21, "No se manda después de las 9 de la noche."),
+      comparacion: z.number("Elige el tamaño del grupo de comparación.").int().min(0).max(50, "Lleva a lo más la mitad de la lista."),
       max_fallas: z.number("Escribe el porcentaje.").int("Escribe un número entero.").min(5, "El mínimo es 5 %.").max(100, "El máximo es 100 %."),
       sin_nombre: z.string().trim().min(2, "Escribe cómo se saluda a quien no tiene nombre.").max(30, "Lleva hasta 30 caracteres."),
     }).refine((x) => x.hora_desde < x.hora_hasta, "La hora de terminar va después de la de empezar."));
@@ -119,7 +120,7 @@ export function rutasEnvios({ cartero, ahora, ...conexiones }: Conexiones & { ca
       leerMensajes(bd, hoy()),
       bd<{ clave: string; mandados: number; respondieron: number; fallidos: number }[]>`
         select coalesce('m' || e.plantilla, 'c' || e.plantilla_colibly) as clave, count(*) filter (where e.estado <> 'rechazado')::int as mandados, count(*) filter (where ${respondio()})::int as respondieron,
-          count(*) filter (where ${fallo})::int as fallidos from envios e left join mensajes m on m.id = e.mensaje group by 1`,
+          count(*) filter (where ${fallo()})::int as fallidos from envios e left join mensajes m on m.id = e.mensaje group by 1`,
     ]);
     const suyos = new Map(totales.map(({ clave, ...t }) => [clave, t]));
     return {
@@ -188,7 +189,7 @@ export function rutasEnvios({ cartero, ahora, ...conexiones }: Conexiones & { ca
       f.push(digitos ? bd`e.telefono like ${digitos}` : bd`e.nombre ilike ${`%${escapar(q.texto)}%`}`);
     }
     const r = {
-      entregado: () => bd`m.estado in ('entregado', 'leido')`, leido: () => bd`m.estado = 'leido'`, respondio: () => respondio(), baja: () => pidioBaja(), fallido: () => fallo, incierto: () => bd`e.estado = 'incierto'`,
+      entregado, leido, respondio, interesado, cotizo, compro, baja: pidioBaja, fallido: fallo, incierto: () => bd`e.estado = 'incierto'`,
     };
     if (q.resultado) f.push(r[q.resultado]());
     return f.reduce((a, x) => bd`${a} and ${x}`, bd`true`);
@@ -196,7 +197,7 @@ export function rutasEnvios({ cartero, ahora, ...conexiones }: Conexiones & { ca
   const columnas = () => bd`
     e.telefono, e.nombre, e.tipo, e.registro->>'familia' as familia, e.registro->>'fase' as fase, e.registro->>'esfera' as esfera, e.registro->>'ejecutivo' as ejecutivo, coalesce(n.alias, n.nombre, n.telefono) as numero,
     coalesce(p.nombre, q.nombre) as mensaje, case when e.estado = 'rechazado' then 'fallido' when e.estado = 'incierto' then 'incierto' else coalesce(m.estado, 'aceptado') end as estado,
-    coalesce(m.error, e.error) as error, ${respondio()} as respondio, ${pidioBaja()} as baja`;
+    coalesce(m.error, e.error) as error, ${respondio()} as respondio, ${interesado()} as interesado, ${cotizo()} as cotizo, ${compro()} as compro, ${pidioBaja()} as baja`;
 
   app.get("/historial", async (c) => {
     const q = validar(consulta, c.req.query());
@@ -212,7 +213,7 @@ export function rutasEnvios({ cartero, ahora, ...conexiones }: Conexiones & { ca
     type F = Record<string, string | boolean | null>;
     return enviarCsv<F>(`envios-${hoy()}`, [
       ["Fecha", (f) => f.fecha], ["Teléfono", (f) => f.telefono], ["Nombre", (f) => f.nombre], ["Tipo", (f) => f.tipo], ["Equipo", (f) => f.familia], ["Fase", (f) => f.fase], ["Esfera", (f) => f.esfera], ["Ejecutivo", (f) => f.ejecutivo],
-      ["Número", (f) => f.numero], ["Plantilla", (f) => f.mensaje], ["Estado", (f) => f.estado], ["Respondió", (f) => (f.respondio ? "Sí" : "")], ["Baja", (f) => (f.baja ? "Sí" : "")], ["Error", (f) => f.error],
+      ["Número", (f) => f.numero], ["Plantilla", (f) => f.mensaje], ["Estado", (f) => f.estado], ["Respondió", (f) => (f.respondio ? "Sí" : "")], ["Interesado", (f) => (f.interesado ? "Sí" : "")], ["Cotizó en 30 días", (f) => (f.cotizo ? "Sí" : "")], ["Compró en 60 días", (f) => (f.compro ? "Sí" : "")], ["Baja", (f) => (f.baja ? "Sí" : "")], ["Error", (f) => f.error],
     ], bd<F[]>`select to_char(e.creado_en at time zone ${ZONA}, 'YYYY-MM-DD HH24:MI') as fecha, ${columnas()} ${desde} where ${condiciones(validar(consulta, c.req.query()))} order by e.id desc`.cursor(500));
   });
 

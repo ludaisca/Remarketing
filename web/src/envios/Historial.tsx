@@ -11,11 +11,17 @@ import { type Mensajes, RESULTADO } from "./comun";
 
 interface Fila {
   id: number; numero_id: string; creado_en: string; hay_chat: boolean; telefono: string; nombre: string | null; tipo: Tipo; familia: string | null; fase: string | null; esfera: string | null; ejecutivo: string | null;
-  numero: string; mensaje: string; estado: string; error: string | null; respondio: boolean; baja: boolean;
+  numero: string; mensaje: string; estado: string; error: string | null; respondio: boolean; interesado: boolean; cotizo: boolean; compro: boolean; baja: boolean;
 }
-const RESULTADOS: [string, string][] = [["entregado", "Se entregó"], ["leido", "Lo leyó"], ["respondio", "Respondió"], ["baja", "Pidió la baja"], ["fallido", "No se entregó"], ["incierto", "Sin confirmar"]];
+const RESULTADOS: [string, string][] = [["entregado", "Se entregó"], ["leido", "Lo leyó"], ["respondio", "Respondió"], ["interesado", "Está interesado"], ["cotizo", "Cotizó en 30 días"], ["compro", "Compró en 60 días"], ["baja", "Pidió la baja"], ["fallido", "No se entregó"], ["incierto", "Sin confirmar"]];
 
-const resultado = (f: Fila) => (f.baja ? <Estado tono="mal">Pidió la baja</Estado> : f.respondio ? <Estado tono="bien">Respondió</Estado> : <Estado tono={RESULTADO[f.estado]?.[1] ?? "nada"}>{RESULTADO[f.estado]?.[0] ?? f.estado}</Estado>);
+const LLEGO_A: [keyof Fila, string][] = [["compro", "Compró"], ["cotizo", "Cotizó"], ["interesado", "Está interesado"], ["respondio", "Respondió"]];
+/** Lo más lejos que llegó, y si pidió la baja: a esa persona ya no se le escribe. */
+const resultado = (f: Fila) => {
+  const logro = LLEGO_A.find(([k]) => f[k])?.[1];
+  if (f.baja) return <span className="inline-flex flex-wrap gap-1">{logro !== "Respondió" && logro && <Estado tono="bien">{logro}</Estado>}<Estado tono="mal">Pidió la baja</Estado></span>;
+  return logro ? <Estado tono="bien">{logro}</Estado> : <Estado tono={RESULTADO[f.estado]?.[1] ?? "nada"}>{RESULTADO[f.estado]?.[0] ?? f.estado}</Estado>;
+};
 const COLUMNAS: Columna<Fila>[] = [
   { titulo: "Persona", ver: (f) => <Doble arriba={<span className="font-medium">{titulo(f.nombre)}</span>} abajo={telefono(f.telefono)} /> },
   { titulo: "Resultado", ver: (f) => <div className="grid gap-0.5"><span>{resultado(f)}</span>{f.error && <span className="truncate text-xs text-muted-foreground" title={f.error}>{f.error}</span>}</div>, clase: "max-w-64", desde: "sm" },

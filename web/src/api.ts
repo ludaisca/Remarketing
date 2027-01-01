@@ -93,7 +93,7 @@ export const viva = (d: Descarga | undefined): boolean => d?.estado === "pendien
 export type Tipo = "lead" | "oportunidad" | "cliente";
 export type Motivo =
   | "sin_telefono" | "telefono_invalido" | "telefono_sospechoso" | "numero_inexistente" | "no_contactar" | "no_es_del_ramo" | "lead_inactivo" | "pedido_en_curso"
-  | "compra_reciente" | "ya_compro" | "no_interesa" | "actividad_reciente" | "plantilla_reciente" | "campana_reciente" | "envio_fallido" | "registro_reciente" | "fuera_del_plan";
+  | "compra_reciente" | "ya_compro" | "no_interesa" | "actividad_reciente" | "plantilla_reciente" | "campana_reciente" | "envio_fallido" | "comparacion" | "registro_reciente" | "fuera_del_plan";
 export interface Razon { motivo: Motivo; detalle: string; nota: string | null; libre: string | null }
 export interface Registro {
   tipo: Tipo; id: string; fase: string | null; categoria: string | null; familia: string | null; prioridad: 1 | 2 | null; esfera: string | null;

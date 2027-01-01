@@ -54,15 +54,25 @@ export function mensajePara(p: Persona, numero: string, mensajes: Mensaje[]): Me
 }
 
 export type Falta = "sin_numero" | "sin_mensaje" | "sin_cupo";
-export interface Asignacion { persona: Persona; numero: string; mensaje: string }
+export interface Asignacion {
+  persona: Persona; numero: string; mensaje: string;
+  /** Su lugar en la lista. */
+  lugar: number;
+}
 
-/** Cómo quedaría la lista completa con el cupo que le queda a cada número. */
-export function repartir(lista: Persona[], numeros: Numero[], mensajes: Mensaje[], cupos: Map<string, number>, maximo = Infinity): { asignados: Asignacion[]; faltas: { persona: Persona; falta: Falta }[] } {
+/**
+ * Cómo quedaría la lista completa con el cupo que le queda a cada número. A quien
+ * le salió el grupo de comparación le tocaba mensaje, pero no gasta cupo ni se le manda.
+ */
+export function repartir(
+  lista: Persona[], numeros: Numero[], mensajes: Mensaje[], cupos: Map<string, number>, maximo = Infinity, sinMensaje: (telefono: string) => boolean = () => false,
+): { asignados: Asignacion[]; comparacion: Asignacion[]; faltas: { persona: Persona; falta: Falta }[] } {
   const quedan = new Map(cupos);
   const usos = mensajes.map((m) => ({ ...m }));
   const asignados: Asignacion[] = [];
+  const comparacion: Asignacion[] = [];
   const faltas: { persona: Persona; falta: Falta }[] = [];
-  for (const persona of lista) {
+  for (const [lugar, persona] of lista.entries()) {
     const suyos = numerosPara(persona, numeros);
     const conMensaje = suyos.flatMap((n) => {
       const m = mensajePara(persona, n.id, usos);
@@ -74,11 +84,15 @@ export function repartir(lista: Persona[], numeros: Numero[], mensajes: Mensaje[
       continue;
     }
     const { n, m } = libres.reduce((a, b) => (quedan.get(b.n.id)! > quedan.get(a.n.id)! ? b : a));
+    if (sinMensaje(persona.telefono)) {
+      comparacion.push({ persona, numero: n.id, mensaje: m.clave, lugar });
+      continue;
+    }
     quedan.set(n.id, quedan.get(n.id)! - 1);
     m.usos++;
-    asignados.push({ persona, numero: n.id, mensaje: m.clave });
+    asignados.push({ persona, numero: n.id, mensaje: m.clave, lugar });
   }
-  return { asignados, faltas };
+  return { asignados, comparacion, faltas };
 }
 
 /** "TIER_2K" → 2000. Infinito si no hay límite; null si Meta no lo ha dicho. */

@@ -31,7 +31,9 @@ const sobre = z.object({
 
 const TIPO: Record<string, string> = { voice: "audio", file: "document" };
 const ESTADOS: Record<string, string> = { sent: "enviado", delivered: "entregado", read: "leido", failed: "fallido" };
-const ORIGEN: Record<string, string> = { phone: "Teléfono", api: "Colibly", ai: "IA de Colibly", automation: "Automatización", broadcast: "Difusión" };
+const ORIGEN = { phone: "Teléfono", api: "Colibly", ai: "IA de Colibly", automation: "Automatización", broadcast: "Difusión" } as const;
+/** Lo que sale de Colibly sin que nadie lo escriba. */
+export const SIN_PERSONA: string[] = [ORIGEN.ai, ORIGEN.automation, ORIGEN.broadcast];
 // Lo que Colibly pone en lugar de un archivo sin texto: «📷 Foto», «🎤 Nota de voz».
 const RELLENO = /^\p{Extended_Pictographic}\uFE0F? ?(foto|imagen|video|audio|nota de voz|documento|archivo|sticker|ubicaci[oó]n|contacto)s?$/iu;
 
@@ -107,7 +109,7 @@ export async function recibirAvisoDeColibly(bd: Bd, cuerpo: unknown, ahora = new
     const responde = typeof m.replyTo === "string" ? m.replyTo : (m.replyTo?.id ?? null);
     const baja = entra && ["text", "button", "interactive"].includes(tipo) && pideBaja(texto);
     const medio = m.media && !["failed", "too_large"].includes(m.media.status ?? "") ? m.id : null;
-    const autor = entra ? null : (limpio(m.sentBy?.name) ?? ORIGEN[m.origin ?? ""] ?? "Colibly");
+    const autor = entra ? null : (limpio(m.sentBy?.name) ?? ORIGEN[m.origin as keyof typeof ORIGEN] ?? "Colibly");
     const nuevo = await tx`
       insert into mensajes (id, numero_id, telefono, nombre, entra, tipo, texto, responde_a, baja, estado, fecha, autor, medio, archivo, transcripcion)
       values (${m.id}, ${n.id}, ${telefono}, ${entra ? nombre : null}, ${entra}, ${tipo}, ${texto}, ${responde}, ${baja}, ${entra ? null : "aceptado"}, ${fecha}, ${autor}, ${medio},

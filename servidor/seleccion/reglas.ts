@@ -1,4 +1,5 @@
 import { SIN_WHATSAPP } from "../envios/codigos.js";
+import { DIAS_COMPARACION } from "../envios/comparacion.js";
 import { sumarDias } from "../tiempo.js";
 import { type Categoria, mejorCategoria } from "./categorias.js";
 import { leerNota, type Senal, simplificar } from "./notas.js";
@@ -15,7 +16,7 @@ export const MOTIVOS = {
   numero_inexistente: "telefono",
   no_contactar: "exclusion", no_es_del_ramo: "exclusion", lead_inactivo: "exclusion",
   pedido_en_curso: "exclusion", compra_reciente: "exclusion", ya_compro: "exclusion", no_interesa: "exclusion",
-  actividad_reciente: "plazo", plantilla_reciente: "plazo", campana_reciente: "plazo", envio_fallido: "plazo", registro_reciente: "plazo",
+  actividad_reciente: "plazo", plantilla_reciente: "plazo", campana_reciente: "plazo", envio_fallido: "plazo", comparacion: "plazo", registro_reciente: "plazo",
   fuera_del_plan: "plan",
 } as const;
 export type Motivo = keyof typeof MOTIVOS;
@@ -55,6 +56,8 @@ export interface Expediente {
   campana: string | null;
   /** El último mensaje de campaña, si WhatsApp no lo entregó. */
   fallo?: { dia: string; codigo: number | null } | null;
+  /** Día en que entró al grupo de comparación. */
+  comparacion?: string | null;
   /** La última vez que escribió a uno de nuestros números, o que una persona le contestó desde ahí. */
   chat?: { dia: string; entra: boolean } | null;
   contactos: Contacto[]; cotizaciones: Cotizacion[]; pedidos: Pedido[]; seguimientos: Seguimiento[];
@@ -198,6 +201,9 @@ export function decidir(x: Expediente, hoy: string, ajustes: Ajustes): Decision 
   }
   if (x.fallo && x.fallo.codigo !== SIN_WHATSAPP && entre(x.fallo.dia, hoy) < DIAS_FALLO) {
     poner("envio_fallido", `WhatsApp no le entregó el mensaje de ${hace(entre(x.fallo.dia, hoy))}; se esperan ${DIAS_FALLO} días`, sumarDias(x.fallo.dia, DIAS_FALLO));
+  }
+  if (x.comparacion && entre(x.comparacion, hoy) < DIAS_COMPARACION) {
+    poner("comparacion", `Está en el grupo de comparación desde ${hace(entre(x.comparacion, hoy))}; no se le escribe durante ${DIAS_COMPARACION} días`, sumarDias(x.comparacion, DIAS_COMPARACION));
   }
   if (ultimoRegistro) {
     const espera = persona ? DIAS_PLAZO.lead : plazo;

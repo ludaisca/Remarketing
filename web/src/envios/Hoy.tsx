@@ -17,6 +17,7 @@ import { SEGMENTO } from "../mensajes/comun";
 import { Pasos } from "../Pasos";
 import { Aviso, Confirmar, Elegir, Estado, Pagina, type Tono, useUltimo, Ventana } from "../piezas";
 import { Enlace } from "../ruta";
+import { GRUPO_SIN_MENSAJE } from "../resultados/comun";
 import { CALIDAD, conEspacios } from "../whatsapp/comun";
 import { CASOS, type Envios, hora, type NumeroQueEnvia, porcentaje, type Siguiente } from "./comun";
 
@@ -57,7 +58,7 @@ export function Hoy() {
   const ancho = d.ajustes.encendido ? "lg:col-span-3" : "lg:col-span-2";
   const conNumeros = d.numeros.some((n) => !n.impide);
   return (
-    <Pagina titulo="Hoy" acciones={admin && <Button variant="outline" onClick={() => setAjustando(true)}><SlidersHorizontalIcon data-icon="inline-start" />Horario y frenos</Button>}>
+    <Pagina titulo="Hoy" acciones={admin && <Button variant="outline" onClick={() => setAjustando(true)}><SlidersHorizontalIcon data-icon="inline-start" />Ajustes</Button>}>
       {error && <Aviso tono="error">{error}</Aviso>}
       <div className="grid items-start gap-4 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
         <div className={ancho}><Situacion d={d} admin={admin} edita={edita} poner={poner} /></div>
@@ -94,6 +95,7 @@ function Situacion({ d, admin, edita, poner }: { d: Envios; admin: boolean; edit
   const mandados = suma("mandados");
   const total = mandados + d.asignados;
   const { encendido } = d.ajustes;
+  const sinMensaje = d.comparacion.van + d.comparacion.faltan;
   const cambiar = (a: "encender" | "pausar") => void hacer(async () => {
     poner(await api(`/envios/${a}`, { metodo: "POST" }));
     toast.success(a === "pausar" ? "Envíos en pausa" : "Envíos encendidos");
@@ -116,6 +118,7 @@ function Situacion({ d, admin, edita, poner }: { d: Envios; admin: boolean; edit
           <div className="grid gap-1.5">
             <div className="flex flex-wrap justify-between gap-x-3 text-sm tabular-nums"><span>{cuantos(mandados, "mensaje mandado", "mensajes mandados")}</span><span className="text-muted-foreground">{d.clave === "apagado" ? `Saldrían ${numero(d.asignados)}` : `Faltan ${numero(d.asignados)}`}</span></div>
             <Progress value={(mandados / total) * 100} aria-label="Avance de la lista" />
+            {sinMensaje > 0 && <p className="text-sm text-muted-foreground tabular-nums">A {cuantos(sinMensaje, "persona más no se le escribe", "personas más no se les escribe")} a propósito, para <Enlace a="/resultados/resumen" className="rounded-sm font-medium text-primary underline-offset-4 hover:underline">medir si escribir sirve</Enlace>.</p>}
           </div>
         )}
         {mandados > 0 && (
@@ -133,6 +136,7 @@ function Situacion({ d, admin, edita, poner }: { d: Envios; admin: boolean; edit
         <span className="grid gap-3">
           <span>La app empezará a mandar mensajes reales de WhatsApp a clientes. Lo hará sola, todos los días hábiles de {hora(d.ajustes.hora_desde)} a {hora(d.ajustes.hora_hasta)}, hasta que alguien la ponga en pausa. Meta cobra cada mensaje de publicidad.</span>
           {d.lista && <span className="text-foreground">{diaLargo(d.lista.dia)}: {cuantos(d.asignados, "mensaje", "mensajes")}{desde.length > 0 && `, desde ${desde.join(", ")}`}.</span>}
+          {d.ajustes.comparacion > 0 && <span>A {d.ajustes.comparacion} de cada 100 personas, elegidas al azar, no se les escribirá en 60 días, para comparar cuántas cotizan y compran sin mensaje.</span>}
           {d.revisados < CASOS && <span className="text-foreground">Todavía no se revisan a mano los {CASOS} casos que pide la metodología: van {d.revisados}.</span>}
         </span>
       </Confirmar>
@@ -267,14 +271,15 @@ function Ajustes({ abierta, d, poner, alCerrar }: { abierta: boolean; d: Envios;
   const { ocupado, error, hacer } = useEnvio();
   const [desde, setDesde] = useState(String(d.ajustes.hora_desde));
   const [hasta, setHasta] = useState(String(d.ajustes.hora_hasta));
+  const [comparacion, setComparacion] = useState(String(d.ajustes.comparacion));
   const guardar = async (f: FormData) => {
-    const cuerpo = { hora_desde: Number(desde), hora_hasta: Number(hasta), max_fallas: Number(f.get("max_fallas")), sin_nombre: f.get("sin_nombre") };
+    const cuerpo = { hora_desde: Number(desde), hora_hasta: Number(hasta), max_fallas: Number(f.get("max_fallas")), sin_nombre: f.get("sin_nombre"), comparacion: Number(comparacion) };
     if (!(await hacer(async () => poner(await api("/envios/ajustes", { metodo: "PUT", cuerpo }))))) return;
     toast.success("Guardado");
     alCerrar();
   };
   return (
-    <Ventana abierta={abierta} titulo="Horario y frenos" bajada="Cuántos manda cada número se cambia en Números; el total del día, en Reglas." accion="Guardar" ocupado={ocupado} error={error} alGuardar={(f) => void guardar(f)} alCerrar={alCerrar}>
+    <Ventana abierta={abierta} titulo="Ajustes de los envíos" bajada="Cuántos manda cada número se cambia en Números; el total del día, en Reglas." accion="Guardar" ocupado={ocupado} error={error} alGuardar={(f) => void guardar(f)} alCerrar={alCerrar}>
       <FieldGroup>
         <div className="grid grid-cols-2 gap-4">
           <Field><FieldLabel htmlFor="e-desde">Empieza</FieldLabel><Elegir id="e-desde" valor={desde} valores={HORAS(7, 20)} alCambiar={setDesde} /></Field>
@@ -285,6 +290,11 @@ function Ajustes({ abierta, d, poner, alCerrar }: { abierta: boolean; d: Envios;
           <FieldLabel htmlFor="e-fallas">Detener un número si falla este porcentaje</FieldLabel>
           <Input id="e-fallas" name="max_fallas" type="number" min={5} max={100} required defaultValue={d.ajustes.max_fallas} className="max-w-32 tabular-nums" />
           <FieldDescription>Se mira en sus últimos 50 mensajes, a partir del número 20. También se detiene solo si Meta baja su calidad a roja o lo restringe.</FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="e-comparacion">A cuántos no escribirles, para comparar</FieldLabel>
+          <Elegir id="e-comparacion" valor={comparacion} valores={GRUPO_SIN_MENSAJE(d.ajustes.comparacion)} alCambiar={setComparacion} />
+          <FieldDescription>Se eligen al azar y se quedan 60 días sin mensaje. En Resultados se ve cuántos cotizan y compran de cada lado. Si cambias el número, los que ya están en el grupo terminan sus 60 días.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="e-nombre">Cómo saludar a quien no tiene nombre</FieldLabel>

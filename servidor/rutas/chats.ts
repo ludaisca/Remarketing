@@ -11,6 +11,7 @@ import { FallaDeIA } from "../ia/google.js";
 import type { IA } from "../ia/ia.js";
 import { MetaRechazo } from "../meta/cliente.js";
 import { abrirSalida, type Conexiones } from "../salida.js";
+import { INTERESADOS } from "../resultados/senales.js";
 import type { Entorno } from "../sesion.js";
 import { ahoraEnMexico, ZONA } from "../tiempo.js";
 import { enviarCsv, escapar, leerCuerpo, numeroDeRuta, ULTIMO_CALCULO, validar } from "./comun.js";
@@ -26,7 +27,6 @@ const consulta = z.object({
   nivel: z.enum([...NIVELES, ""]).optional(),
   etiqueta: z.coerce.number().int().min(0).optional(),
 });
-const INTERESADOS = ["interesado", "oportunidad", "prioridad"];
 const PASARON = "Pasaron más de 24 horas desde su último mensaje: WhatsApp ya no deja escribirle libremente.";
 
 export function rutasChats({ ia, ...conexiones }: Conexiones & { ia: IA }): Hono<Entorno> {

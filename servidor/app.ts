@@ -27,6 +27,7 @@ import { rutasIA } from "./rutas/ia.js";
 import { rutasInicio } from "./rutas/inicio.js";
 import { rutasNumeros } from "./rutas/numeros.js";
 import { rutasNovedades, rutasPreferencias } from "./rutas/novedades.js";
+import { rutasResultados } from "./rutas/resultados.js";
 import { rutasSeleccion } from "./rutas/seleccion.js";
 import { rutasUsuarios } from "./rutas/usuarios.js";
 import type { Conexiones } from "./salida.js";
@@ -125,6 +126,7 @@ export function crearApp(o: Partes): Hono {
   api.route("/chats", rutasChats({ ...conexiones, ia }));
   api.route("/etiquetas", rutasEtiquetas({ bd }));
   api.route("/envios", rutasEnvios({ ...conexiones, cartero: o.cartero, ahora: o.ahora ?? (() => new Date()) }));
+  api.route("/resultados", rutasResultados({ bd, ahora: o.ahora ?? (() => new Date()) }));
   api.route("/inicio", rutasInicio({ bd }));
   api.route("/novedades", rutasNovedades({ bd }));
   api.route("/preferencias", rutasPreferencias({ bd }));

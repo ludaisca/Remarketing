@@ -166,6 +166,8 @@ test("lo que pasó con los envíos de esta app también cuenta", () => {
   assert.deepEqual(motivos({ fallo: { dia: hace(200), codigo: 131026 } }), ["numero_inexistente"], "sin WhatsApp no se vuelve a intentar");
   assert.deepEqual(motivos({ fallo: { dia: hace(50), codigo: 131026 }, cotizaciones: [cotizacion({ dia: hace(40) })] }), [], "volvió a cotizar: puede que ya tenga");
   assert.deepEqual(motivos({ fallo: { dia: hace(3), codigo: 131049 } }), ["envio_fallido"]);
+  assert.deepEqual(motivos({ comparacion: hace(59) }), ["comparacion"]);
+  assert.deepEqual(motivos({ comparacion: hace(60) }), []);
   assert.deepEqual(motivos({ fallo: { dia: hace(8), codigo: 131049 } }), []);
 });
 

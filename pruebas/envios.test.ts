@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { culpaDe } from "../servidor/envios/codigos.js";
+import { sorteo } from "../servidor/envios/comparacion.js";
 import { equipoEnFrase, nombreCorto } from "../servidor/envios/nombre.js";
 import { mensajePara, type Mensaje, numerosPara, type Persona, repartir, segmentoDe, topeDe } from "../servidor/envios/reparto.js";
 import type { Registro } from "../servidor/seleccion/reglas.js";
@@ -51,6 +52,8 @@ test("el reparto respeta los cupos y dice qué falta", () => {
   assert.deepEqual(r.asignados.map((a) => a.numero).sort(), ["a", "b", "b", "b"]);
   assert.deepEqual(r.asignados.map((a) => a.mensaje), ["m1", "m2", "m1", "m2"]);
   assert.deepEqual(r.faltas.map((f) => f.falta), ["sin_cupo", "sin_mensaje", "sin_numero"]);
+  const g = repartir(lista, [num("a")], [msj("m1")], new Map([["a", 2]]), Infinity, (t) => t === "5500000001" || t === "5500000004");
+  assert.deepEqual([g.asignados, g.comparacion].map((x) => x.map((a) => a.persona.telefono)), [["5500000000", "5500000002"], ["5500000001"]], "no gasta cupo, y sin cupo no entra al grupo");
   assert.equal(repartir(lista, [num("a")], [msj("m1")], new Map([["a", 9]]), 2).asignados.length, 2, "tope de todos los números");
 
   const tope = (d: object) => topeDe({ por_dia: 500, limite: "TIER_2K", calidad: "GREEN", ...d });
@@ -119,7 +122,8 @@ beforeEach(async () => {
   await m.bd`delete from lista_telefonos`;
   await m.bd`update numeros set segmentos = '{oportunidad}', esferas = '{}', por_dia = 100, detenido = null, espera_hasta = null, calidad = 'GREEN', estado = 'CONNECTED', reanudado_en = '2026-12-01'`;
   await m.bd`update plantillas set usar_desde = '2026-12-01', estado = 'APPROVED', calidad = null`;
-  await m.bd`update ajustes_envios set encendido = true, hora_desde = 9, hora_hasta = 18, max_fallas = 30`;
+  await m.bd`update ajustes_envios set encendido = true, hora_desde = 9, hora_hasta = 18, max_fallas = 30, comparacion = 0, sal = 'prueba'`;
+  await m.bd`delete from comparacion`;
 });
 
 test("nace apagado y solo un administrador lo enciende, cuando hay con qué", async () => {
@@ -309,6 +313,47 @@ test("se detiene solo cuando fallan muchos o baja la calidad", async () => {
   await trabajar();
   assert.equal(mandados().length, antes);
   assert.match((await ver()).numeros[0].detenido, /calidad a roja/);
+});
+
+test("al grupo de comparación no se le manda, y entra cuando le habría tocado", async () => {
+  await lista(40);
+  await m.bd`update ajustes_envios set comparacion = 30`;
+  const leToca = sorteo("prueba", 30);
+  const sin = Array.from({ length: 40 }, (_, i) => tel(i)).filter(leToca);
+  assert.ok(sin.length > 5 && sin.length < 20);
+  const antes = await ver();
+  assert.deepEqual([antes.asignados, antes.comparacion], [40 - sin.length, { van: 0, faltan: sin.length }]);
+  assert.ok(!("sal" in antes.ajustes), "el sorteo no sale del servidor");
+
+  // Con tope de diez solo entran los que iban antes del último que lo recibió.
+  await m.bd`update numeros set por_dia = 10`;
+  await trabajar();
+  const enviados = (await envios()).map((e) => e.telefono as string);
+  assert.equal(enviados.length, 10);
+  assert.ok(!enviados.some(leToca));
+  const ultimo = Math.max(...enviados.map((t) => Number(t.slice(-2))));
+  const grupo = async () => (await m.bd`select telefono, numero_id, tipo, registro->>'familia' as familia from comparacion order by telefono`).map((x) => x.telefono as string);
+  assert.deepEqual(await grupo(), sin.filter((t) => Number(t.slice(-2)) < ultimo));
+
+  // Sigue fuera aunque la comparación se apague: su plazo de medición no se corta.
+  await m.bd`update ajustes_envios set comparacion = 0`;
+  await m.bd`update numeros set por_dia = 100`;
+  const yaEstaban = await grupo();
+  await trabajar();
+  assert.equal((await envios()).length, 40 - yaEstaban.length);
+  assert.deepEqual(await grupo(), yaEstaban);
+
+  // Quien pidió la baja justo antes tampoco entra al grupo.
+  await m.bd`delete from envios`;
+  await m.bd`delete from comparacion`;
+  await m.bd`update ajustes_envios set comparacion = 30`;
+  await m.bd`insert into bloqueos (telefono, activo, origen, detalle) values (${sin[0]!}, true, 'persona', 'x')`;
+  await trabajar();
+  assert.ok(!(await grupo()).includes(sin[0]!));
+
+  const con = (comparacion: number) => m.pedir("PUT", "/api/envios/ajustes", { hora_desde: 9, hora_hasta: 18, max_fallas: 30, sin_nombre: "doctor(a)", comparacion });
+  assert.equal((await con(20)).json.ajustes.comparacion, 20);
+  assert.match((await con(51)).json.error, /mitad/);
 });
 
 test("pausar surte efecto en el siguiente mensaje", async () => {

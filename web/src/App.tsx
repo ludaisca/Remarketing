@@ -14,6 +14,7 @@ import { Chats } from "./chats/Chats";
 import { Datos } from "./Datos";
 import { Descargas } from "./Descargas";
 import { Envios } from "./envios/Envios";
+import { Resultados } from "./resultados/Resultados";
 import { ContextoYo, mensajeDe, ProveedorDeEstado, type Yo } from "./estado";
 import { Aviso } from "./piezas";
 import { ir, useRuta, useTituloDePagina } from "./ruta";
@@ -73,7 +74,7 @@ const Mudada = ({ a }: { a: string }) => {
 };
 const PANTALLAS: Record<string, () => ReactNode> = {
   "": Inicio, chats: Chats, respuestas: () => <Mudada a="/chats" />, seleccion: Seleccion, etiquetas: Etiquetas, personalizacion: Personalizacion,
-  datos: Datos, descargas: Descargas, numeros: Numeros, envios: Envios, bajas: Bajas, usuarios: Usuarios, equipos: Equipos, copys: Copys, artes: Artes, ia: InteligenciaArtificial,
+  datos: Datos, descargas: Descargas, numeros: Numeros, envios: Envios, resultados: Resultados, bajas: Bajas, usuarios: Usuarios, equipos: Equipos, copys: Copys, artes: Artes, ia: InteligenciaArtificial,
 };
 
 function Pantalla() {
