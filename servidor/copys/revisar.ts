@@ -20,12 +20,20 @@ export interface Equipo {
   nombre: string; familia: string | null; moneda: string; precio: number | null; promo_precio: number | null; promo_texto: string | null; promo_hasta: string | null;
   se_puede_decir: string; no_decir: string; activo: boolean;
 }
-export interface Texto { cuerpo: string; botones: string[] }
+/** `precio` es el que se ve en la imagen, si lleva una con precio. */
+export interface Texto { cuerpo: string; botones: string[]; precio?: number | null }
 
 const llano = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const dinero = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 });
 export const enDinero = (n: number, moneda: string) => `$${dinero.format(n)} ${moneda}`;
 export const promocionVigente = (e: Equipo, hoy: string): boolean => e.promo_hasta !== null && e.promo_hasta >= hoy;
+
+/** Por qué ya no vale el precio que muestra una imagen; null si vale o no muestra ninguno. */
+export function precioDeImagen(precio: number | null | undefined, e: Equipo, hoy: string): string | null {
+  if (precio === null || precio === undefined || precio === e.precio) return null;
+  if (precio === e.promo_precio) return promocionVigente(e, hoy) ? null : "La imagen muestra una promoción que ya venció.";
+  return `La imagen muestra ${enDinero(precio, e.moneda)} y ese ya no es el precio.`;
+}
 
 const N = String.raw`\d[\d,.]*\d|\d`;
 const MONTOS = new RegExp(String.raw`\$\s*(?<a>${N})(?<am>\s*mil\b)?|(?<b>${N})(?<bm>\s*mil)?\s*(?:pesos|mxn|usd|dolares|dlls)\b|(?<c>\d{1,3}(?:,\d{3})+)|(?<d>${N})(?<dm>\s*mil)\b`, "g");
@@ -80,6 +88,8 @@ export function revisar(t: Texto, e: Equipo, hoy: string): Hallazgo[] {
   }
   if (dichos.length && e.moneda === "USD" && !/\busd\b|dolar|dlls/.test(plano)) grave("El precio es en dólares y el mensaje no lo dice.");
   if (vigente && e.precio !== null && dichos.includes(e.precio) && e.promo_precio !== null && !dichos.includes(e.promo_precio)) detalle(`Dice el precio de lista y hoy hay promoción en ${enDinero(e.promo_precio, e.moneda)}.`);
+  const deImagen = precioDeImagen(t.precio, e, hoy);
+  if (deImagen) grave(deImagen);
   const rebaja = vigente && e.precio && e.promo_precio ? Math.round((1 - e.promo_precio / e.precio) * 100) : null;
   const conocidos = new Set([rebaja, ...porcentajes(llano(datos))]);
   for (const p of new Set(porcentajes(plano))) if (!conocidos.has(p)) grave(`${p} % no aparece en los datos de ${e.nombre}.`);

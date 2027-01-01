@@ -20,7 +20,7 @@ import { fallaDeMeta, guardarPrueba } from "./numeros.js";
 
 interface Plantilla { id: number; waba_id: string; nombre: string; estado: string; categoria: string | null; motivo: string | null; calidad: string | null; enviada_en: string }
 interface Fila {
-  id: number; empresa: number; empresa_nombre: string; equipo: number; segmento: Segmento; enfoque: Enfoque; cuerpo: string; botones: string[]; imagen: string | null;
+  id: number; empresa: number; empresa_nombre: string; equipo: number; segmento: Segmento; enfoque: Enfoque; cuerpo: string; botones: string[]; imagen: string | null; precio: number | null;
   origen: "ia" | "persona"; revision: { hallazgos: Hallazgo[]; en: string } | null; archivado: boolean; creado_por: string; creado_en: string; datos: Equipo; plantillas: Plantilla[];
 }
 
@@ -40,7 +40,8 @@ const conHallazgos = ({ datos, ...f }: Fila) => ({
 
 async function leerCopys(bd: Bd, filtro: Fragment): Promise<Fila[]> {
   return bd<Fila[]>`
-    select c.id, c.empresa, m.nombre as empresa_nombre, c.equipo, c.segmento, c.enfoque, c.cuerpo, c.botones, c.imagen, c.origen, c.revision, c.archivado, c.creado_por, c.creado_en,
+    select c.id, c.empresa, m.nombre as empresa_nombre, c.equipo, c.segmento, c.enfoque, c.cuerpo, c.botones, c.imagen, c.origen,
+      (select a.precio::float8 from artes a where c.imagen in (a.cuadrado, a.horizontal) order by a.id desc limit 1) as precio, c.revision, c.archivado, c.creado_por, c.creado_en,
       (select to_jsonb(x) from (select ${columnasDeEquipo(bd)}) x) as datos,
       coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'waba_id', p.waba_id, 'nombre', p.nombre, 'estado', p.estado, 'categoria', p.categoria, 'motivo', p.motivo, 'calidad', p.calidad,
         'enviada_en', p.enviada_en) order by p.id desc) from plantillas p where p.copy = c.id), '[]') as plantillas

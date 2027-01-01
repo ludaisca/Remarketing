@@ -13,6 +13,7 @@ import type { IA } from "./ia/ia.js";
 import type { Motor } from "./limenka/motor.js";
 import type { ClienteMeta } from "./meta/cliente.js";
 import type { Vigilante } from "./meta/vigilante.js";
+import { rutasArtes } from "./rutas/artes.js";
 import { rutasAvisos } from "./rutas/avisos.js";
 import { leerCuerpo } from "./rutas/comun.js";
 import { rutasConexion } from "./rutas/conexion.js";
@@ -109,6 +110,7 @@ export function crearApp(o: Partes): Hono {
   api.route("/equipos", rutasEquipos({ bd }));
   api.route("/imagenes", rutasImagenes({ bd }));
   api.route("/copys", rutasCopys({ bd, ia }));
+  api.route("/artes", rutasArtes({ bd, ia }));
   api.route("/plantillas", rutasPlantillas({ bd, cifrado, meta }));
   api.route("/ia", rutasIA({ bd, ia }));
   api.route("/respuestas", rutasRespuestas({ bd }));
